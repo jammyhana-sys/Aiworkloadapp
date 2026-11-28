@@ -8,7 +8,11 @@
 :root{--bg:#f3f4fb;--card:#fff;--ink:#1f2340;--mut:#6b7090;--line:#e3e5f2;--pri:#4f6df5;--pri2:#7c5cf0;--ok:#10a37f;--warn:#e8890c;--bad:#d9455f;--r:16px}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans Thai","Sarabun",system-ui,-apple-system,"Segoe UI",sans-serif}
-header{background:linear-gradient(135deg,#e6416b,#c2339a 55%,#7c5cf0);color:#fff;padding:18px 20px 0}
+header{background:linear-gradient(135deg,#e6416b,#c2339a 55%,#7c5cf0);color:#fff;padding:18px 20px 0;position:relative;overflow:hidden}
+header>*:not(.hdr-art){position:relative;z-index:1}
+.hdr-art{position:absolute;right:350px;top:4px;height:80px;width:calc(100% - 750px);max-width:760px;pointer-events:none;z-index:0}
+.hdr-art *{vector-effect:non-scaling-stroke}
+@media(max-width:1150px){.hdr-art{display:none}}
 header h1{margin:0;font-size:20px;display:flex;gap:10px;align-items:center}
 header .sub{opacity:.85;font-size:13px;margin:2px 0 12px}
 nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
@@ -66,6 +70,49 @@ tr:hover td{background:#fafbff}
 </head>
 <body>
 <header>
+<svg class="hdr-art" viewBox="0 0 1000 125" preserveAspectRatio="xMaxYMid meet" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="hdrPyl">
+      <path d="M-18,0 L-5,-56 L-2,-84 M18,0 L5,-56 L2,-84 M-18,0 L5,-56 M18,0 L-5,-56 M-5,-56 L5,-56 M-5,-56 L2,-84 M5,-56 L-2,-84 M0,-84 L0,-92"/>
+      <path d="M-26,-78 H26 M-30,-64 H30 M-34,-50 H34 M-26,-78 v6 M26,-78 v6 M-30,-64 v6 M30,-64 v6 M-34,-50 v6 M34,-50 v6"/>
+    </g>
+  </defs>
+  <!-- พื้นดิน -->
+  <path opacity=".45" d="M210,118 H560 M560,118 C640,100 760,100 850,112 S960,108 1000,112"/>
+
+  <!-- EPC: ปั้นจั่นหอสูง + อาคารโครงเหล็ก + สถานีไฟฟ้าย่อย -->
+  <g opacity=".9">
+    <path d="M246,118 V22 M256,118 V22 M246,118 L256,106 L246,94 L256,82 L246,70 L256,58 L246,46 L256,34 L246,22"/>
+    <path d="M242,22 L251,8 L260,22 M240,22 H346 M251,8 L346,22 M251,8 L244,22"/>
+    <path d="M240,22 v9 h14 v-9"/>
+    <path d="M326,22 v38 M322,60 h8 v5 h-8 z"/>
+    <path opacity=".8" d="M268,118 V72 M293,118 V72 M318,118 V72 M268,72 H318 M268,87 H318 M268,102 H318 M268,118 H318"/>
+    <text x="293" y="64" font-size="9.5" font-family="system-ui,sans-serif" font-weight="700" fill="#fff" stroke="none" text-anchor="middle" letter-spacing="1.2">EPC</text>
+    <path d="M352,118 V72 M398,118 V72 M346,72 H406 M352,72 v6 M375,72 v6 M398,72 v6"/>
+    <path d="M364,118 V100 h26 V118 M370,100 v-6 M377,100 v-6 M384,100 v-6"/>
+  </g>
+
+  <!-- สายส่ง 115 kV: เสาส่ง 3 ต้น + สายพาดเป็นช่วง -->
+  <g opacity=".92">
+    <use href="#hdrPyl" x="480" y="118"/><use href="#hdrPyl" x="600" y="118"/><use href="#hdrPyl" x="720" y="118"/>
+    <path opacity=".85" d="M506,40 Q540,47 574,40 M510,54 Q540,61 570,54 M514,68 Q540,75 566,68 M626,40 Q660,47 694,40 M630,54 Q660,61 690,54 M634,68 Q660,75 686,68"/>
+    <path opacity=".85" d="M454,40 Q428,52 406,70 M450,54 Q428,62 406,70 M446,68 Q428,70 406,70 M746,40 Q776,48 800,58 M750,54 Q776,57 800,58 M754,68 Q778,63 800,58"/>
+    <text x="600" y="20" font-size="10" font-family="system-ui,sans-serif" font-weight="700" fill="#fff" stroke="none" text-anchor="middle" letter-spacing="1">115 kV</text>
+    <!-- พลังงานไหลจากกังหันไปสถานีไฟฟ้า -->
+    <path stroke-width="1.8" stroke-dasharray="1 9" opacity=".95" d="M800,58 Q776,48 746,40 Q710,47 694,40 Q660,47 626,40 Q590,47 574,40 Q540,47 506,40 Q480,44 454,40 Q428,52 406,70">
+      <animate attributeName="stroke-dashoffset" from="0" to="-60" dur="3s" repeatCount="indefinite"/>
+    </path>
+  </g>
+
+  <!-- ฟาร์มกังหันลม -->
+  <g opacity=".92">
+    <path d="M800,118 V52 M792,58 H808"/>
+    <path d="M850,118 L850,56 M905,118 L905,66 M960,118 L960,78 M846,118 L850,70 L854,118 M901,118 L905,74 L909,118"/>
+    <g transform="translate(850 56)"><g><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="7s" repeatCount="indefinite"/><path d="M0,0 L0,-30 M0,0 L26,15 M0,0 L-26,15"/></g><circle r="2.4" fill="#fff" stroke="none"/></g>
+    <g transform="translate(905 66)"><g><animateTransform attributeName="transform" type="rotate" from="40" to="400" dur="6s" repeatCount="indefinite"/><path d="M0,0 L0,-24 M0,0 L21,12 M0,0 L-21,12"/></g><circle r="2" fill="#fff" stroke="none"/></g>
+    <g transform="translate(960 78)"><g><animateTransform attributeName="transform" type="rotate" from="80" to="440" dur="5s" repeatCount="indefinite"/><path d="M0,0 L0,-19 M0,0 L16.5,9.5 M0,0 L-16.5,9.5"/></g><circle r="1.7" fill="#fff" stroke="none"/></g>
+  </g>
+</svg>
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><a href="./" style="color:#fff;opacity:.85;font-size:13px;text-decoration:none">‹ กลับหน้าหลัก Dynamic Work Sync</a><span style="font-size:13px"><a href="#" id="bell" title="Inbox ผู้อนุมัติ — รายการที่รออนุมัติของคุณ" style="position:relative;color:#fff;text-decoration:none;font-size:18px;margin-right:14px">🔔<span id="bellN" class="hide" style="position:absolute;top:-7px;right:-11px;background:#ef4444;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4"></span></a><span id="meTxt" style="opacity:.9"></span> <a href="#" id="lgOut" style="color:#fff;font-weight:700;margin-left:10px;text-decoration:underline">ออกจากระบบ</a></span></div>
   <h1>🚀 Promotion <span style="font-weight:400;opacity:.9">· เสนอชื่อปรับตำแหน่ง</span></h1>
   <div class="sub">พิจารณาคุณสมบัติเบื้องต้นจากเกรด การศึกษา อายุงาน เทียบกับข้อกำหนดของตำแหน่งที่จะปรับ · ข้อมูลอยู่ในระบบกลาง คุมสิทธิ์ด้วย Supabase · <span id="who"></span></div>
@@ -378,10 +425,35 @@ async function loadAll(){
   db.emps=E.map(r=>r.data);db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;
 }
+/* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
+const IDLE_MS=5*60*1000,IDLE_WARN=30*1000,IDLE_KEY='promo_last_active';
+const idleLast=()=>{try{return +localStorage.getItem(IDLE_KEY)||0}catch(_){return 0}};
+const idleStamp=()=>{try{localStorage.setItem(IDLE_KEY,String(Date.now()))}catch(_){}};
+const idleExpired=()=>{const t=idleLast();return !!t&&Date.now()-t>=IDLE_MS};
+let _idleT=0,_idleWarn=null,_idleCnt=null;
+function idleHideWarn(){if(_idleWarn){_idleWarn.remove();_idleWarn=null}clearInterval(_idleCnt);_idleCnt=null}
+async function idleLogout(){
+  try{if(typeof PF!=='undefined'&&PF.state==='กำลังบันทึก…'&&pfCanSave())await pfSave()}catch(_){}
+  idleHideWarn();location.replace('promotion-login.html?timeout=1')}
+function idleCheck(){
+  const idle=Date.now()-idleLast();
+  if(idle>=IDLE_MS){idleLogout();return}
+  if(idle>=IDLE_MS-IDLE_WARN){
+    if(!_idleWarn){const w=document.createElement('div');w.style.cssText='position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:100000;background:#fff;border:2px solid #ef4444;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.3);padding:14px 18px;font-size:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:92vw';
+      w.innerHTML='<span>⏳ ไม่มีการใช้งาน — จะออกจากระบบใน <b id="idleCnt">30</b> วินาที</span><button class="btn pri sm" id="idleKeep">ต่อเวลาใช้งาน</button>';document.body.appendChild(w);_idleWarn=w;
+      w.querySelector('#idleKeep').onclick=()=>{idleStamp();idleHideWarn()};
+      _idleCnt=setInterval(()=>{const c=document.getElementById('idleCnt');if(!c)return;const left=Math.max(0,Math.ceil((IDLE_MS-(Date.now()-idleLast()))/1000));c.textContent=left;if(left<=0)idleCheck()},1000)}}
+  else if(_idleWarn)idleHideWarn()}
+function startIdleWatch(){
+  if(window.__idleOn)return;window.__idleOn=true;idleStamp();
+  const touch=()=>{const n=Date.now();if(n-_idleT>1000){_idleT=n;if(!_idleWarn)idleStamp()}};   /* ระหว่างแสดงคำเตือน ต้องกดปุ่ม "ต่อเวลาใช้งาน" เท่านั้น */
+  ['mousemove','mousedown','keydown','scroll','wheel','touchstart','pointerdown'].forEach(ev=>window.addEventListener(ev,touch,{passive:true,capture:true}));
+  setInterval(idleCheck,5000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)idleCheck()})}
 async function boot(){
   if(!sb)return gate('<h2 style="margin:0 0 8px">โหลดตัวเชื่อมต่อระบบกลางไม่สำเร็จ</h2><div class="hint">ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</div>');
   gate('<div class="hint">กำลังเชื่อมต่อระบบกลาง…</div>');
   try{
+    if(idleExpired()){location.replace('promotion-login.html?timeout=1');return gate('<div class="hint">หมดเวลาการใช้งาน — กำลังไปหน้าเข้าสู่ระบบ…</div>')}
     const {data:s}=await Promise.race([sb.auth.getSession(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('หมดเวลาเชื่อมต่อระบบกลาง — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่')),15000))]);
     if(!s||!s.session){location.replace('promotion-login.html');return gate('<div class="hint">กำลังไปหน้าเข้าสู่ระบบ…</div><div style="margin-top:12px"><a class="btn pri" href="promotion-login.html" style="text-decoration:none;display:inline-block">ไปหน้าเข้าสู่ระบบ</a></div>')}
     const [v,m,sc]=await Promise.all([sb.rpc('can_promo',{p_need:'view'}),sb.rpc('can_promo',{p_need:'manage'}),sb.rpc('promo_scope_all')]);
@@ -393,7 +465,7 @@ async function boot(){
     const g=$('#gate');if(g)g.remove();$('#nav').classList.remove('hide');
     $('#who').textContent=(CAN.manage?'สิทธิ์: จัดการ':CAN.nom?'สิทธิ์: ผู้อนุมัติ (เสนอชื่อพนักงานในขอบเขตของตนได้)':'สิทธิ์: ดูอย่างเดียว')+' · ขอบเขตข้อมูล: '+(CAN.all?'ทั้งหมด':'จำกัดตามที่ Super Admin กำหนด');
      {const se=s&&s.session;$('#meTxt').textContent=(se&&se.user&&se.user.email)||'';if(FLOW.sup){$('#navMem').classList.remove('hide');$('#navFlow').classList.remove('hide')}}
-    await autoSkipStuck();show(V.cur);initInbox();
+    await autoSkipStuck();show(V.cur);initInbox();startIdleWatch();
   }catch(er){gate(`<h2 style="margin:0 0 8px">เชื่อมต่อไม่สำเร็จ</h2><div class="hint">${esc(errTxt(er))}</div><div style="margin-top:14px"><button class="btn pri" onclick="boot()">ลองใหม่</button></div>`)}
 }
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -999,7 +1071,7 @@ function rFlow(){
         closeModal();reload()})};
     $('#pkQ').oninput=draw;$('#pkLv').onchange=draw;draw()});
 }
-function doLogout(){Promise.resolve(sb.auth.signOut()).catch(()=>{}).finally(()=>location.replace('promotion-login.html'))}
+function doLogout(){try{localStorage.removeItem('promo_last_active')}catch(_){}Promise.resolve(sb.auth.signOut()).catch(()=>{}).finally(()=>location.replace('promotion-login.html'))}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#lgOut');if(a){e.preventDefault();doLogout()}});
 /* ============ สมาชิก & สิทธิ์ (Super Admin) ============ */
 const MEM={q:'',acc:'',perm:'',rows:null,access:new Map(),busy:false};

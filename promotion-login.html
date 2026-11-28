@@ -71,6 +71,8 @@ input:focus{outline:2px solid #4f6df533;border-color:var(--pri)}
 <script>
 const SB_URL='https://vhhekmpkcqlgesojvlws.supabase.co',SB_KEY='sb_publishable_I5aGYPaJKemi6HP8Liijeg_Hb_M7-SQ';
 const NEXT='promotion.html';
+const TIMEOUT=new URLSearchParams(location.search).get('timeout')==='1';
+const goNext=()=>{try{localStorage.setItem('promo_last_active',String(Date.now()))}catch(_){}location.replace(NEXT)};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 const pwOk=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
@@ -101,7 +103,7 @@ $('#fPass').onsubmit=async ev=>{ev.preventDefault();msg('');const b=$('#bLogin')
 async function afterLogin(b){
   const {data:id,error}=await sb.rpc('promo_emp_id');
   if(error&&/promo_emp_id/.test(error.message)){msg('ยังไม่ได้รัน supabase_update_hub58.sql ในฐานข้อมูล');if(b)busy(b,false);return}
-  if(id){location.replace(NEXT);return}
+  if(id){goNext();return}
   const st=(await sb.rpc('promo_status')).data;try{await sb.auth.signOut()}catch(_){}
   $('#pass').value='';show('fEmail');
   msg(st==='SUSPENDED'?'สิทธิ์ใช้งาน Promotion ของคุณถูกระงับ — ติดต่อ Super Admin':'รอ Super Admin ยืนยันสมาชิก — เมื่อยืนยันแล้วจึงเข้าสู่ระบบได้ (แจ้ง Super Admin ให้กด "ยืนยัน" ในหน้า สมาชิก & สิทธิ์)','info');
@@ -126,8 +128,8 @@ $('#fSet').onsubmit=async ev=>{ev.preventDefault();msg('');const emp=$('#empId')
 
 /* เริ่มต้น: ถ้าเข้าสู่ระบบอยู่แล้วและใช้ Promotion ได้ → เข้าเลย */
 (async()=>{try{const {data:{session}}=await sb.auth.getSession();
-  if(session){const {data:id}=await sb.rpc('promo_emp_id');if(id){location.replace(NEXT);return}}}catch(e){}
-  show('fEmail')})();
+  if(session&&!TIMEOUT){const {data:id}=await sb.rpc('promo_emp_id');if(id){goNext();return}}}catch(e){}
+  show('fEmail');if(TIMEOUT)msg('หมดเวลาการใช้งาน — ไม่มีการใช้งานเกิน 5 นาที กรุณาเข้าสู่ระบบอีกครั้ง','info')})();
 </script>
 </body>
 </html>
