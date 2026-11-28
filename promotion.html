@@ -10,7 +10,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans Thai","Sarabun",system-ui,-apple-system,"Segoe UI",sans-serif}
 header{background:linear-gradient(135deg,#e6416b,#c2339a 55%,#7c5cf0);color:#fff;padding:18px 20px 0;position:relative;overflow:hidden}
 header>*:not(.hdr-art){position:relative;z-index:1}
-.hdr-art{position:absolute;right:350px;top:4px;height:80px;width:calc(100% - 750px);max-width:760px;pointer-events:none;z-index:0}
+.hdr-art{position:absolute;left:400px;top:4px;height:104px;width:calc(100% - 740px);max-width:1140px;pointer-events:none;z-index:0}
 .hdr-art *{vector-effect:non-scaling-stroke}
 @media(max-width:1150px){.hdr-art{display:none}}
 header h1{margin:0;font-size:20px;display:flex;gap:10px;align-items:center}
@@ -70,52 +70,57 @@ tr:hover td{background:#fafbff}
 </head>
 <body>
 <header>
-<svg class="hdr-art" viewBox="0 0 1000 125" preserveAspectRatio="xMaxYMid meet" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
-  <defs>
-    <g id="hdrPyl">
-      <path d="M-18,0 L-5,-56 L-2,-84 M18,0 L5,-56 L2,-84 M-18,0 L5,-56 M18,0 L-5,-56 M-5,-56 L5,-56 M-5,-56 L2,-84 M5,-56 L-2,-84 M0,-84 L0,-92"/>
-      <path d="M-26,-78 H26 M-30,-64 H30 M-34,-50 H34 M-26,-78 v6 M26,-78 v6 M-30,-64 v6 M30,-64 v6 M-34,-50 v6 M34,-50 v6"/>
-    </g>
-  </defs>
-  <!-- พื้นดิน -->
-  <path opacity=".45" d="M210,118 H560 M560,118 C640,100 760,100 850,112 S960,108 1000,112"/>
-
-  <!-- EPC: ปั้นจั่นหอสูง + อาคารโครงเหล็ก + สถานีไฟฟ้าย่อย -->
-  <g opacity=".9">
-    <path d="M246,118 V22 M256,118 V22 M246,118 L256,106 L246,94 L256,82 L246,70 L256,58 L246,46 L256,34 L246,22"/>
-    <path d="M242,22 L251,8 L260,22 M240,22 H346 M251,8 L346,22 M251,8 L244,22"/>
-    <path d="M240,22 v9 h14 v-9"/>
-    <path d="M326,22 v38 M322,60 h8 v5 h-8 z"/>
-    <path opacity=".8" d="M268,118 V72 M293,118 V72 M318,118 V72 M268,72 H318 M268,87 H318 M268,102 H318 M268,118 H318"/>
-    <text x="293" y="64" font-size="9.5" font-family="system-ui,sans-serif" font-weight="700" fill="#fff" stroke="none" text-anchor="middle" letter-spacing="1.2">EPC</text>
-    <path d="M352,118 V72 M398,118 V72 M346,72 H406 M352,72 v6 M375,72 v6 M398,72 v6"/>
-    <path d="M364,118 V100 h26 V118 M370,100 v-6 M377,100 v-6 M384,100 v-6"/>
-  </g>
-
-  <!-- สายส่ง 115 kV: เสาส่ง 3 ต้น + สายพาดเป็นช่วง -->
-  <g opacity=".92">
-    <use href="#hdrPyl" x="480" y="118"/><use href="#hdrPyl" x="600" y="118"/><use href="#hdrPyl" x="720" y="118"/>
-    <path opacity=".85" d="M506,40 Q540,47 574,40 M510,54 Q540,61 570,54 M514,68 Q540,75 566,68 M626,40 Q660,47 694,40 M630,54 Q660,61 690,54 M634,68 Q660,75 686,68"/>
-    <path opacity=".85" d="M454,40 Q428,52 406,70 M450,54 Q428,62 406,70 M446,68 Q428,70 406,70 M746,40 Q776,48 800,58 M750,54 Q776,57 800,58 M754,68 Q778,63 800,58"/>
-    <text x="600" y="20" font-size="10" font-family="system-ui,sans-serif" font-weight="700" fill="#fff" stroke="none" text-anchor="middle" letter-spacing="1">115 kV</text>
-    <!-- พลังงานไหลจากกังหันไปสถานีไฟฟ้า -->
-    <path stroke-width="1.8" stroke-dasharray="1 9" opacity=".95" d="M800,58 Q776,48 746,40 Q710,47 694,40 Q660,47 626,40 Q590,47 574,40 Q540,47 506,40 Q480,44 454,40 Q428,52 406,70">
-      <animate attributeName="stroke-dashoffset" from="0" to="-60" dur="3s" repeatCount="indefinite"/>
-    </path>
-  </g>
-
-  <!-- ฟาร์มกังหันลม -->
-  <g opacity=".92">
-    <path d="M800,118 V52 M792,58 H808"/>
-    <path d="M850,118 L850,56 M905,118 L905,66 M960,118 L960,78 M846,118 L850,70 L854,118 M901,118 L905,74 L909,118"/>
-    <g transform="translate(850 56)"><g><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="7s" repeatCount="indefinite"/><path d="M0,0 L0,-30 M0,0 L26,15 M0,0 L-26,15"/></g><circle r="2.4" fill="#fff" stroke="none"/></g>
-    <g transform="translate(905 66)"><g><animateTransform attributeName="transform" type="rotate" from="40" to="400" dur="6s" repeatCount="indefinite"/><path d="M0,0 L0,-24 M0,0 L21,12 M0,0 L-21,12"/></g><circle r="2" fill="#fff" stroke="none"/></g>
-    <g transform="translate(960 78)"><g><animateTransform attributeName="transform" type="rotate" from="80" to="440" dur="5s" repeatCount="indefinite"/><path d="M0,0 L0,-19 M0,0 L16.5,9.5 M0,0 L-16.5,9.5"/></g><circle r="1.7" fill="#fff" stroke="none"/></g>
-  </g>
+<svg class="hdr-art" viewBox="0 0 1140 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+<defs><path id="hdrCloud" d="M4,0 C-6,0 -7,-11 3,-12 C2,-21 14,-25 20,-18 C24,-27 40,-25 41,-15 C52,-16 54,0 44,0 Z"/></defs>
+<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="1110 0" dur="150s" begin="-20s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(120 40) scale(1.25)"/></g>
+<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="870 0" dur="190s" begin="-90s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(360 24) scale(1.0)"/></g>
+<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="590 0" dur="170s" begin="-60s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(640 44) scale(1.5)"/></g>
+<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="330 0" dur="210s" begin="-150s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(900 20) scale(1.1)"/></g>
+<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="170 0" dur="130s" begin="-40s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(1060 42) scale(0.9)"/></g>
+<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="710 0" dur="230s" begin="-110s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(520 18) scale(0.8)"/></g>
+<path opacity=".36" d="M0,74 Q60,62 90.0,54.0 Q120,46 155.0,56.0 Q190,66 220.0,59.0 Q250,52 285.0,42.0 Q320,32 355.0,47.0 Q390,62 425.0,55.0 Q460,48 500.0,38.0 Q540,28 580.0,44.0 Q620,60 660.0,50.0 Q700,40 745.0,31.0 Q790,22 830.0,40.0 Q870,58 910.0,48.0 Q950,38 990.0,46.0 Q1030,54 1060.0,44.0 Q1090,34 1115.0,42.0 T1140,50"/>
+<path opacity=".62" d="M0,84 Q120,76 180.0,78.0 Q240,80 310.0,76.0 Q380,72 450.0,75.0 Q520,78 580.0,74.0 Q640,70 700.0,73.0 Q760,76 820.0,72.0 Q880,68 940.0,71.0 Q1000,74 1070.0,72.0 T1140,70"/>
+<path opacity=".9" d="M0,102 Q200,96 290.0,93.0 Q380,90 460.0,92.0 Q540,94 620.0,90.0 Q700,86 790.0,89.0 Q880,92 960.0,88.0 Q1040,84 1090.0,86.0 T1140,88"/>
+<g opacity="0.85">
+<path d="M558.9,76.8 L559.6,49.4 M561.1,76.8 L560.4,49.4"/>
+<g transform="translate(560 49.4)"><g><animateTransform attributeName="transform" type="rotate" from="80" to="440" dur="8.6s" repeatCount="indefinite"/><path d="M0,0 L0,-12.1 M0,0 L10.5,6.0 M0,0 L-10.5,6.0"/></g><circle r="1.1" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="0.85">
+<path d="M648.8,72.0 L649.6,41.9 M651.2,72.0 L650.4,41.9"/>
+<g transform="translate(650 41.9)"><g><animateTransform attributeName="transform" type="rotate" from="50" to="410" dur="7.8s" repeatCount="indefinite"/><path d="M0,0 L0,-13.3 M0,0 L11.5,6.6 M0,0 L-11.5,6.6"/></g><circle r="1.2" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="0.85">
+<path d="M743.7,76.8 L744.6,44.0 M746.3,76.8 L745.4,44.0"/>
+<g transform="translate(745 44.0)"><g><animateTransform attributeName="transform" type="rotate" from="25" to="385" dur="8.2s" repeatCount="indefinite"/><path d="M0,0 L0,-14.4 M0,0 L12.5,7.2 M0,0 L-12.5,7.2"/></g><circle r="1.3" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="0.85">
+<path d="M833.5,72.5 L834.5,35.4 M836.5,72.5 L835.5,35.4"/>
+<g transform="translate(835 35.4)"><g><animateTransform attributeName="transform" type="rotate" from="115" to="475" dur="7.0s" repeatCount="indefinite"/><path d="M0,0 L0,-16.4 M0,0 L14.2,8.2 M0,0 L-14.2,8.2"/></g><circle r="1.5" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="0.85">
+<path d="M928.3,72.0 L929.4,31.3 M931.7,72.0 L930.6,31.3"/>
+<g transform="translate(930 31.3)"><g><animateTransform attributeName="transform" type="rotate" from="90" to="450" dur="6.4s" repeatCount="indefinite"/><path d="M0,0 L0,-17.9 M0,0 L15.5,9.0 M0,0 L-15.5,9.0"/></g><circle r="1.7" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="0.85">
+<path d="M299.0,78.1 L299.7,53.8 M301.0,78.1 L300.3,53.8"/>
+<g transform="translate(300 53.8)"><g><animateTransform attributeName="transform" type="rotate" from="60" to="420" dur="9.0s" repeatCount="indefinite"/><path d="M0,0 L0,-10.7 M0,0 L9.3,5.4 M0,0 L-9.3,5.4"/></g><circle r="1.0" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="0.85">
+<path d="M429.0,75.6 L429.7,50.0 M431.0,75.6 L430.3,50.0"/>
+<g transform="translate(430 50.0)"><g><animateTransform attributeName="transform" type="rotate" from="70" to="430" dur="8.0s" repeatCount="indefinite"/><path d="M0,0 L0,-11.3 M0,0 L9.8,5.7 M0,0 L-9.8,5.7"/></g><circle r="1.0" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="1">
+<path d="M1008.0,87.0 L1009.3,37.5 M1012.0,87.0 L1010.7,37.5"/>
+<g transform="translate(1010 37.5)"><g><animateTransform attributeName="transform" type="rotate" from="50" to="410" dur="5.8s" repeatCount="indefinite"/><path d="M0,0 L0,-21.8 M0,0 L18.9,10.9 M0,0 L-18.9,10.9"/></g><circle r="2.0" fill="#fff" stroke="none"/></g>
+</g>
+<g opacity="1">
+<path d="M1088.3,87.5 L1089.4,45.5 M1091.7,87.5 L1090.6,45.5"/>
+<g transform="translate(1090 45.5)"><g><animateTransform attributeName="transform" type="rotate" from="10" to="370" dur="6.6s" repeatCount="indefinite"/><path d="M0,0 L0,-18.5 M0,0 L16.0,9.3 M0,0 L-16.0,9.3"/></g><circle r="1.7" fill="#fff" stroke="none"/></g>
+</g>
 </svg>
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><a href="./" style="color:#fff;opacity:.85;font-size:13px;text-decoration:none">‹ กลับหน้าหลัก Dynamic Work Sync</a><span style="font-size:13px"><a href="#" id="bell" title="Inbox ผู้อนุมัติ — รายการที่รออนุมัติของคุณ" style="position:relative;color:#fff;text-decoration:none;font-size:18px;margin-right:14px">🔔<span id="bellN" class="hide" style="position:absolute;top:-7px;right:-11px;background:#ef4444;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4"></span></a><span id="meTxt" style="opacity:.9"></span> <a href="#" id="lgOut" style="color:#fff;font-weight:700;margin-left:10px;text-decoration:underline">ออกจากระบบ</a></span></div>
   <h1>🚀 Promotion <span style="font-weight:400;opacity:.9">· เสนอชื่อปรับตำแหน่ง</span></h1>
-  <div class="sub">พิจารณาคุณสมบัติเบื้องต้นจากเกรด การศึกษา อายุงาน เทียบกับข้อกำหนดของตำแหน่งที่จะปรับ · ข้อมูลอยู่ในระบบกลาง คุมสิทธิ์ด้วย Supabase · <span id="who"></span></div>
+  <span id="who" style="display:none"></span><div style="height:34px"></div>
   <nav id="nav">
     <button data-v="dash" class="on">📊 ภาพรวม</button>
     <button data-v="emps">👥 รายชื่อพนักงาน</button>
