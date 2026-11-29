@@ -1193,21 +1193,25 @@ function rFlow(){
     const cnt=c=>db.emps.filter(e=>empInUnit(e,orgUnder(c))).length,pn=c=>(orgOf(c)||{}).n||'';
     const PL={group:'กลุ่มงาน',line:'สายงาน / สำนัก',dept:'ฝ่าย',section:'แผนก'},KS=['group','line','dept','section'];
     const under=roots=>roots.length?new Set(roots.flatMap(r=>[...orgUnder(r)])):null;
+    /* "ฝ่ายขึ้นตรงกลุ่มงาน (ไม่มีสายงาน)" = ฝ่ายที่อยู่ใต้กลุ่มงานโดยตรง — ทำให้นับพนักงานครบทั้งกลุ่มงาน */
+    const dirOf=()=>PK.line.filter(v=>v.startsWith('__d:')).map(v=>v.slice(4));
+    const deptSet=()=>{if(PK.line.length){const rl=PK.line.filter(v=>!v.startsWith('__d:')),dg=dirOf(),s=new Set(rl.length?under(rl):[]);ORG.filter(u=>u.t==='dept'&&dg.includes(u.p)).forEach(u=>s.add(u.c));return s}return under(PK.group)};
     /* รายการตัวเลือกของแต่ละระดับ — อ้างอิงจากโครงสร้าง/พนักงานที่นำเข้าล่าสุด (ตามที่เลือกในระดับบน) */
     const optsOf=k=>{const G=PK.group,L=PK.line,Dp=PK.dept;let o;
       if(k==='group')o=ORG.filter(u=>u.t==='group').map(u=>({v:u.c,label:u.n,p:'',n:cnt(u.c)}));
-      else if(k==='line')o=ORG.filter(u=>u.t==='line'&&(!G.length||G.includes(u.p))).map(u=>({v:u.c,label:u.n,p:pn(u.p),n:cnt(u.c)}));
-      else if(k==='dept'){const s=under(L.length?L:G);o=ORG.filter(u=>u.t==='dept'&&(!s||s.has(u.c))).map(u=>({v:u.c,label:u.n,p:pn(u.p),n:cnt(u.c)}))}
-      else{const s=under(Dp.length?Dp:L.length?L:G),m=new Map();db.emps.filter(e=>e.section&&empInUnit(e,s)&&(!Dp.length||Dp.includes(e.deptCode))).forEach(e=>{const v=e.deptCode+'|'+e.section;if(!m.has(v))m.set(v,{v,label:e.section,p:pn(e.deptCode)||e.dept||'',n:0});m.get(v).n++});o=[...m.values()]}
+      else if(k==='line')o=ORG.filter(u=>u.t==='line'&&(!G.length||G.includes(u.p))).map(u=>({v:u.c,label:u.n,p:pn(u.p),n:cnt(u.c)})).concat(ORG.filter(g=>g.t==='group'&&(!G.length||G.includes(g.c))&&ORG.some(u=>u.t==='dept'&&u.p===g.c)).map(g=>({v:'__d:'+g.c,label:'ฝ่ายขึ้นตรงกลุ่มงาน (ไม่มีสายงาน)',p:g.n,n:db.emps.filter(e=>e.groupCode===g.c&&!e.lineCode&&e.deptCode).length})));
+      else if(k==='dept'){const s=deptSet();o=ORG.filter(u=>u.t==='dept'&&(!s||s.has(u.c))).map(u=>({v:u.c,label:u.n,p:pn(u.p),n:cnt(u.c)}))}
+      else{const s=Dp.length?under(Dp):L.length?deptSet():under(G),m=new Map();db.emps.filter(e=>e.section&&empInUnit(e,s)&&(!Dp.length||Dp.includes(e.deptCode))).forEach(e=>{const v=e.deptCode+'|'+e.section;if(!m.has(v))m.set(v,{v,label:e.section,p:pn(e.deptCode)||e.dept||'',n:0});m.get(v).n++});o=[...m.values()]}
       return o.sort((a,b)=>a.p.localeCompare(b.p,'th')||a.label.localeCompare(b.label,'th'))};
     /* แถวที่จะเพิ่ม: ระดับล่างสุดที่เลือก · โหมด "ไม่นับรวม" = หน่วยงานฐาน 1 หน่วย ยกเว้นแผนกที่ติ๊ก */
     const targets=()=>{
-      if(PK.ex){const base=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;if(base.length!==1||!PK.section.length)return {rows:[],msg:'โหมด "ไม่นับรวม": เลือกหน่วยงานฐานหน่วยเดียว (กลุ่มงาน/สายงาน/ฝ่าย) และติ๊กแผนกที่ไม่ต้องการนับรวมอย่างน้อย 1 แผนก'};
+      if(PK.ex){const base=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;if(base.length!==1||base[0].startsWith('__d:')||!PK.section.length)return {rows:[],msg:'โหมด "ไม่นับรวม": เลือกหน่วยงานฐานหน่วยเดียว (กลุ่มงาน/สายงาน/ฝ่าย) และติ๊กแผนกที่ไม่ต้องการนับรวมอย่างน้อย 1 แผนก'};
         const bu=orgOf(base[0]),exN=PK.section.reduce((s,q)=>{const [dc,nm]=q.split('|');return s+db.emps.filter(e=>e.deptCode===dc&&e.section===nm&&empInUnit(e,orgUnder(bu.c))).length},0);
         return {rows:[{key:'unit:'+bu.c+'!'+PK.section.slice().sort().join(','),label:bu.n+' (ไม่รวม '+PK.section.map(q=>q.split('|')[1]).join(', ')+')',n:Math.max(0,cnt(bu.c)-exN)}]}}
       if(PK.section.length)return {rows:PK.section.map(q=>{const [dc,nm]=q.split('|');return {key:'section:'+q,label:nm,n:db.emps.filter(e=>e.deptCode===dc&&e.section===nm).length}})};
       const lv=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;
-      return {rows:lv.map(c=>({key:'unit:'+c,label:pn(c),n:cnt(c)})),msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};
+      const rows=[];lv.forEach(c=>{if(c.startsWith('__d:'))ORG.filter(u=>u.t==='dept'&&u.p===c.slice(4)).forEach(u=>rows.push({key:'unit:'+u.c,label:u.n,n:cnt(u.c)}));else rows.push({key:'unit:'+c,label:pn(c),n:cnt(c)})});
+      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};
     const draw=()=>{
       const bx=k=>{const O=optsOf(k),sel=PK[k];MSF[k]=O;const on=o=>sel.includes(o.v),nOn=O.filter(on).length,allOn=O.length&&nOn===O.length,
         sum=!sel.length?'— ทุก'+PL[k]+' —':sel.length===1?(O.find(on)||{label:sel[0]}).label:`เลือก ${sel.length} รายการ`;
