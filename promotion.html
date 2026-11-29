@@ -403,7 +403,7 @@ function idpDetailsHtml(rows){const A=idpAnalyze(rows);return A.gs.filter(g=>g.n
 async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
-  db.emps=E.map(r=>r.data);db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
+  db.emps=orgNormAll(E.map(r=>r.data));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;
 }
 /* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
@@ -473,6 +473,15 @@ const posSince=e=>{
 const posSrcTxt=s=>s.src==='promo'?'นับจากวันที่มีผลเลื่อน/เปลี่ยนระดับล่าสุด '+thDate(s.iso)+' (ไม่นับการแต่งตั้งที่ระดับเดิม)':s.src==='new'?'เข้าใหม่ปี 2569 (ไม่อยู่ในประกาศแต่งตั้ง) — นับจาก '+thDate(s.iso):'ไม่มีประวัติเลื่อนระดับ — นับจากวันเริ่มงาน';
 const posTen=e=>{const s=posSince(e);return s.iso?`${ymd(s.iso)}${s.src==='start'?' *':''}`:'-'};
 const ymd=(iso,noDay)=>{if(!iso)return '-';const a=new Date(iso+'T00:00:00Z'),b=new Date();let y=b.getUTCFullYear()-a.getUTCFullYear(),m=b.getUTCMonth()-a.getUTCMonth(),d=b.getUTCDate()-a.getUTCDate();if(d<0){m--;d+=new Date(Date.UTC(b.getUTCFullYear(),b.getUTCMonth(),0)).getUTCDate()}if(m<0){y--;m+=12}return `${y} ปี ${m} ด.`+(noDay?'':` ${d} ว.`)};
+/* "สำนักงานกลาง" เป็นระดับเดียวกับกลุ่มงาน — สายงานที่รหัส/ชื่อซ้ำกับกลุ่มงานของตัวเองไม่ใช่สายงานจริง → ตัดออก (ฝ่ายอยู่ใต้กลุ่มงานโดยตรง) */
+/* ฝ่ายที่เป็นรหัส/ชื่อของ "กลุ่มงาน" (ข้อมูลสังกัดผิดช่อง เช่น ฝ่าย = กลุ่มงานปฏิบัติการ) ไม่ใช่ฝ่ายจริง → ตัดออก เพื่อให้ตัวกรองแสดงเฉพาะหน่วยงานที่ถูกระดับ */
+const GROUPS={c:new Set(),n:new Set()};
+const normOrg=e=>{if(!e)return e;
+  if(e.line&&((e.lineCode&&e.lineCode===e.groupCode)||(!e.lineCode&&e.line===e.group))){e.line='';e.lineCode=''}
+  if(e.line&&((e.lineCode&&GROUPS.c.has(e.lineCode))||(!e.lineCode&&GROUPS.n.has(e.line)))){e.line='';e.lineCode=''}
+  if(e.dept||e.deptCode){const bad=(e.deptCode&&GROUPS.c.has(e.deptCode))||(!e.deptCode&&GROUPS.n.has(e.dept))||(e.dept&&e.dept===e.group);if(bad){e.dept='';e.deptCode=''}}
+  return e};
+const orgNormAll=list=>{(list||[]).forEach(e=>{if(e.groupCode)GROUPS.c.add(e.groupCode);if(e.group)GROUPS.n.add(e.group)});try{ORG_BASE.filter(u=>u.t==='group').forEach(u=>{GROUPS.c.add(u.c);GROUPS.n.add(u.n)})}catch(_){}(list||[]).forEach(normOrg);return list};
 const orgLine=(e,sep)=>[[e.group,e.groupCode],[e.line,e.lineCode],[e.dept,e.deptCode],[e.section,'']].filter(x=>x[0]||x[1]).map(([n,c])=>esc(n)+(c?` <span class="hint">(${esc(c)})</span>`:'')).join(sep);
 const thDate=iso=>{if(!iso)return '-';const [y,m,d]=iso.split('-');return `${d}/${m}/${+y+543}`};
 const reqOf=l=>db.reqs.find(r=>r.level===l);
@@ -631,20 +640,23 @@ function dDemoHtml(emps,ev,noms){
       <tr style="font-weight:700;background:#fdf2f8"><td>เฉลี่ย (ผู้ถูกเสนอชื่อ)</td>${[0,1,2].map(i=>`<td style="text-align:right">${pAvg(nomE,i)}</td>`).join('')}</tr></tbody></table></div>
       <div class="hint" style="margin-top:8px">นับจากประวัติการเลื่อน/เปลี่ยนระดับในไฟล์พนักงาน (ไม่นับการแต่งตั้งที่ระดับเดิม) · "(ไม่มีข้อมูล)" = ยังไม่เคยเปลี่ยนตำแหน่งตามประวัติที่มี</div></div>
     ${dDemoTbl('เพศ',emps,ev,st,e=>String(e.sex||'').trim()||D_NA,sexes)}
+    ${dDemoTbl('ประเภทพนักงาน (รายเดือน / รายวัน)',emps,ev,st,e=>payOf(e)||D_NA,[...PAY_T,D_NA])}
     ${dDemoTbl('ระดับการศึกษาสูงสุด',emps,ev,st,e=>{const r=eduBest(e);return r?EDU_NAME[r]:D_NA},eduOrder)}</div>`}
 /* ---- ตัวกรององค์กร (กลุ่ม › สายงาน › ฝ่าย › แผนก) ใช้ร่วมกันทั้งหน้าภาพรวมและรายชื่อพนักงาน ---- */
 const dashSt=()=>V.dash=V.dash||{dim:'group',f:{group:'',line:'',dept:'',section:''}};
-const orgScope=e=>{const F=dashSt().f;return D_KEYS.every(([k])=>!F[k]||e[k]===F[k])};
+const PAY_T=['รายเดือน','รายวัน'],payOf=e=>(e&&e.payType)||'',payNorm=s=>/รายวัน/.test(s||'')?'รายวัน':/รายเดือน/.test(s||'')?'รายเดือน':'';
+const orgScope=e=>{const F=dashSt().f;return D_KEYS.every(([k])=>!F[k]||e[k]===F[k])&&(!F.pay||(F.pay==='-'?!payOf(e):payOf(e)===F.pay))};
 function orgFilterInner(){
   const F=dashSt().f;
   const inF=(e,upto)=>{for(const[k]of D_KEYS){if(k===upto)break;if(F[k]&&e[k]!==F[k])return false}return true};
   const opts=k=>[...new Set(db.emps.filter(e=>inF(e,k)&&e[k]).map(e=>e[k]))].sort((a,b)=>a.localeCompare(b,'th'));
-  const filt=D_KEYS.some(([k])=>F[k]),cnt=db.emps.filter(orgScope).length;
-  return `<div class="row" style="align-items:flex-end">${D_KEYS.map(([k,l])=>`<div style="flex:1;min-width:150px"><label>${l}</label><select data-df="${k}"><option value="">ทั้งหมด</option>${opts(k).map(o=>`<option${F[k]===o?' selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`).join('')}<div style="flex:0"><button class="btn sm" data-dreset="1"${filt?'':' disabled'}>ล้างตัวกรอง</button></div></div>
-    ${filt?`<div class="hint" style="margin-top:8px">กำลังแสดงเฉพาะ: ${D_KEYS.filter(([k])=>F[k]).map(([k,l])=>`${l} ${esc(F[k])}`).join(' › ')} · ${cnt} คน</div>`:''}`}
+  const filt=D_KEYS.some(([k])=>F[k])||!!F.pay,cnt=db.emps.filter(orgScope).length;
+  const payOpt=`<div style="flex:0;min-width:140px"><label>ประเภทพนักงาน</label><select data-df="pay"><option value="">ทั้งหมด</option>${PAY_T.map(o=>`<option${F.pay===o?' selected':''} value="${o}">${o}</option>`).join('')}<option${F.pay==='-'?' selected':''} value="-">(ไม่ระบุ)</option></select></div>`;
+  return `<div class="row" style="align-items:flex-end">${D_KEYS.map(([k,l])=>`<div style="flex:1;min-width:150px"><label>${l}</label><select data-df="${k}"><option value="">ทั้งหมด</option>${opts(k).map(o=>`<option${F[k]===o?' selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`).join('')}${payOpt}<div style="flex:0"><button class="btn sm" data-dreset="1"${filt?'':' disabled'}>ล้างตัวกรอง</button></div></div>
+    ${filt?`<div class="hint" style="margin-top:8px">กำลังแสดงเฉพาะ: ${D_KEYS.filter(([k])=>F[k]).map(([k,l])=>`${l} ${esc(F[k])}`).join(' › ')}${F.pay?` ${D_KEYS.some(([k])=>F[k])?'·':''} ประเภทพนักงาน ${F.pay==='-'?'(ไม่ระบุ)':F.pay}`:''} · ${cnt} คน</div>`:''}`}
 function orgFilterWire(box,after){
   box.onchange=e=>{const s=e.target.closest('[data-df]');if(!s)return;const F=dashSt().f,k=s.getAttribute('data-df');F[k]=s.value;let a=false;D_KEYS.forEach(([x])=>{if(a)F[x]='';if(x===k)a=true});after()};
-  box.onclick=e=>{if(!e.target.closest('[data-dreset]'))return;const F=dashSt().f;D_KEYS.forEach(([x])=>F[x]='');after()}}
+  box.onclick=e=>{if(!e.target.closest('[data-dreset]'))return;const F=dashSt().f;D_KEYS.forEach(([x])=>F[x]='');F.pay='';after()}}
 function rDash(){
   const el=$('#v-dash');if(!db.emps.length){el.innerHTML=needData();return}
   const D=dashSt(),F=D.f;
@@ -688,7 +700,7 @@ function rDash(){
     ${fun.map(([l,n,c])=>`<div class="bar"><span class="n" style="min-width:190px">${l}</span><i style="width:${n/fmx*45}%;background:${c}"></i><span>${n}</span><span class="hint">${pct(n,emps.length)}%</span></div>`).join('')}
     <h2 style="margin-top:20px">สถานะการเสนอชื่อ</h2>${STATUS.map(s=>`<div class="bar"><span class="n"><span class="tag ${STCLS[s]}">${s}</span></span><i class="b2" style="width:${stc[s]/Math.max(1,...Object.values(stc))*50}%"></i><span>${stc[s]}</span></div>`).join('')}</div>
     <div class="card"><h2>จำนวนพนักงานแต่ละ Level</h2>
-    ${Object.keys(byLv).map(Number).sort((a,b)=>b-a).map(l=>{const x=byLv[l];return `<div class="bar"><span class="n">Level ${l}</span><i style="width:${x.n/mx*60}%"></i><span>${x.n}</span><span class="hint">ผ่านเกณฑ์ ${x.p}${x.m?` · <b style="color:#c2339a">เสนอ ${x.m}</b>`:''}</span></div>`}).join('')}</div></div>
+    ${Object.keys(byLv).map(Number).sort((a,b)=>b-a).map(l=>{const x=byLv[l];return `<div class="bar"><span class="n" style="min-width:110px">${l?'Level '+l:'ลูกจ้าง (ไม่มี Level)'}</span><i style="width:${x.n/mx*60}%"></i><span>${x.n}</span><span class="hint">ผ่านเกณฑ์ ${x.p}${x.m?` · <b style="color:#c2339a">เสนอ ${x.m}</b>`:''}</span></div>`}).join('')}</div></div>
   <div class="card" style="margin-top:16px"><h2>แยกตาม${dimLbl}</h2>
     <div class="row noprint" style="gap:8px;margin-bottom:10px">${D_KEYS.map(([k,l])=>`<button class="btn${k===dim?' pri':''} sm" data-dDim="${k}">${l}</button>`).join('')}</div>
     <div class="scroll"><table><thead><tr><th>${dimLbl}</th><th style="text-align:right">พนักงาน</th><th style="text-align:right">ผ่านเกณฑ์</th><th style="text-align:right">ถูกเสนอ</th><th>สัดส่วนสถานะ</th><th style="text-align:right">ร่าง</th><th style="text-align:right">รออนุมัติ</th><th style="text-align:right">ผ่าน</th><th style="text-align:right">ไม่ผ่าน</th><th style="text-align:right">Portfolio เฉลี่ย</th></tr></thead>
@@ -710,7 +722,7 @@ function filteredEmps(){
   const f=V.emp,ev=new Map(db.emps.map(e=>[e.id,evalEmp(e)]));
   let a=db.emps.filter(e=>(!f.lv||e.level===+f.lv)&&orgScope(e)&&(!f.q||[e.id,e.name,e.nick,e.pos,e.dept].join(' ').toLowerCase().includes(f.q.toLowerCase()))
     &&(f.only===''||(f.only==='pass'?ev.get(e.id).pass:f.only==='fail'?!ev.get(e.id).pass:f.only==='nom'?!!activeNom(e.id):!activeNom(e.id))));
-  const key={id:e=>e.id,name:e=>e.name,level:e=>e.level,avg:e=>ev.get(e.id).avg??-1,core:e=>((db.comp[e.id]||{}).core||{}).score??-1,man:e=>((db.comp[e.id]||{}).managerial||{}).score??-1,ten:e=>ev.get(e.id).ten??-1,dept:e=>e.dept,age:e=>yearsBetween(e.birth)??-1,pten:e=>yearsBetween(posSince(e).iso)??-1}[f.sort]||(e=>e.id);
+  const key={id:e=>e.id,name:e=>e.name,level:e=>e.level,avg:e=>ev.get(e.id).avg??-1,core:e=>((db.comp[e.id]||{}).core||{}).score??-1,man:e=>((db.comp[e.id]||{}).managerial||{}).score??-1,ten:e=>ev.get(e.id).ten??-1,pay:e=>payOf(e)||'~',dept:e=>e.dept,age:e=>yearsBetween(e.birth)??-1,pten:e=>yearsBetween(posSince(e).iso)??-1}[f.sort]||(e=>e.id);
   a.sort((x,y)=>{const p=key(x),q=key(y);return (typeof p==='number'?p-q:String(p).localeCompare(String(q),'th'))*f.dir});
   return{a,ev};
 }
@@ -724,21 +736,21 @@ function rEmps(){
     <div style="flex:0"><button class="btn" id="fexp">⬇ Excel</button></div></div><div class="hint" id="fcount" style="margin:10px 0"></div><div class="scroll"><table><thead><tr id="fhead"></tr></thead><tbody id="fbody"></tbody></table></div><div style="margin-top:10px" id="fmore"></div></div>`;
     $('#fq').oninput=e=>{f.q=e.target.value;f.lim=100;rEmps()};$('#flv').onchange=e=>{f.lv=e.target.value;f.lim=100;rEmps()};$('#fonly').onchange=e=>{f.only=e.target.value;f.lim=100;rEmps()}}
   $('#fexp').onclick=()=>{const{a,ev}=filteredEmps();if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');
-    const rows=a.map(e=>{const x=ev.get(e.id),h=e.hist;return{รหัส:e.id,'ชื่อ-สกุล':e.name,ชื่อเล่น:e.nick,ตำแหน่ง:e.pos,Level:e.level,'รหัสกลุ่มงาน':e.groupCode,กลุ่มงาน:e.group,'รหัสสายงาน':e.lineCode,สายงาน:e.line,'รหัสฝ่าย':e.deptCode,ฝ่าย:e.dept,แผนก:e.section,
+    const rows=a.map(e=>{const x=ev.get(e.id),h=e.hist;return{รหัส:e.id,'ชื่อ-สกุล':e.name,ชื่อเล่น:e.nick,ตำแหน่ง:e.pos,Level:e.level,ประเภทพนักงาน:payOf(e),'รหัสกลุ่มงาน':e.groupCode,กลุ่มงาน:e.group,'รหัสสายงาน':e.lineCode,สายงาน:e.line,'รหัสฝ่าย':e.deptCode,ฝ่าย:e.dept,แผนก:e.section,
       วันเริ่มงาน:e.start,อายุงาน:ymd(e.start),อายุงานในตำแหน่งปัจจุบัน:posTen(e).replace(' *',''),วันเกิด:e.birth,อายุตัว:ymd(e.birth,1),วุฒิ:e.edu.lvl,สาขา:e.edu.major,สถาบัน:e.edu.inst,...Object.fromEntries(GRADE_YEARS.map(y=>['เกรด '+y,e.grades[y]||''])),เกรดเฉลี่ย:x.avg==null?'':Math.round(x.avg*100)/100,'Core คะแนน':((db.comp[e.id]||{}).core||{}).score??'','Core เกรด':((db.comp[e.id]||{}).core||{}).grade||'','Managerial คะแนน':((db.comp[e.id]||{}).managerial||{}).score??'','Managerial เกรด':((db.comp[e.id]||{}).managerial||{}).grade||'',ผ่านเกณฑ์เบื้องต้น:x.pass?'ผ่าน':'ไม่ผ่าน',
       จำนวนครั้งที่ปรับตำแหน่ง:h.length,ประวัติปรับตำแหน่ง:h.map((q,i)=>`${i+1}) ${q.from} → ${q.to} (${q.order} มีผล ${effDate(q.date)})`).join(' | ')}});
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'พนักงาน');XLSX.writeFile(wb,'Promotion_Employees_'+new Date().toISOString().slice(0,10)+'.xlsx')};
   $('#flv').value=f.lv;$('#fonly').value=f.only;$('#orgFE').innerHTML=orgFilterInner();orgFilterWire($('#orgFE'),()=>{f.lim=100;rEmps()});
   const th=(k,t)=>`<th data-s="${k}">${t}${f.sort===k?(f.dir>0?' ▲':' ▼'):''}</th>`;
-  $('#fhead').innerHTML=th('id','รหัส')+th('name','ชื่อ-สกุล')+'<th>ตำแหน่ง</th>'+th('level','Level')+'<th>เกรด ปี '+GRADE_YEARS.map(y=>y.slice(2)).join('·')+'</th>'+th('avg',`เฉลี่ย ${db.cfg.gradeYears} ปี`)+th('core','Core')+th('man','Managerial')+th('ten','อายุงาน')+th('pten','อายุงานในตำแหน่งปัจจุบัน')+th('age','อายุตัว')+'<th>วุฒิ</th>'+th('dept','สังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก)')+'<th>ประวัติปรับตำแหน่ง</th><th>เกณฑ์เบื้องต้น</th><th></th>';
+  $('#fhead').innerHTML=th('id','รหัส')+th('name','ชื่อ-สกุล')+'<th>ตำแหน่ง</th>'+th('pay','ประเภทพนักงาน')+th('level','Level')+'<th>เกรด ปี '+GRADE_YEARS.map(y=>y.slice(2)).join('·')+'</th>'+th('avg',`เฉลี่ย ${db.cfg.gradeYears} ปี`)+th('core','Core')+th('man','Managerial')+th('ten','อายุงาน')+th('pten','อายุงานในตำแหน่งปัจจุบัน')+th('age','อายุตัว')+'<th>วุฒิ</th>'+th('dept','สังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก)')+'<th>ประวัติปรับตำแหน่ง</th><th>เกณฑ์เบื้องต้น</th><th></th>';
   $$('#fhead th[data-s]').forEach(t=>t.onclick=()=>{if(f.sort===t.dataset.s)f.dir*=-1;else{f.sort=t.dataset.s;f.dir=1}rEmps()});
   const{a,ev}=filteredEmps();
   $('#fcount').textContent=`พบ ${a.length} จาก ${db.emps.length} คน`;
   $('#fbody').innerHTML=a.slice(0,f.lim).map(e=>{const x=ev.get(e.id),n=anyNom(e.id);
-    return `<tr><td>${esc(e.id)}</td><td><a href="#" data-d="${esc(e.id)}" style="color:var(--pri);font-weight:600;text-decoration:none">${esc(e.name)}</a>${e.nick?`<div class="hint">${esc(e.nick)}</div>`:''}</td><td>${esc(e.pos)}</td><td><span class="tag">L${e.level}</span></td>
+    return `<tr><td>${esc(e.id)}</td><td><a href="#" data-d="${esc(e.id)}" style="color:var(--pri);font-weight:600;text-decoration:none">${esc(e.name)}</a>${e.nick?`<div class="hint">${esc(e.nick)}</div>`:''}</td><td>${esc(e.pos)}</td><td>${payOf(e)?`<span class="tag ${payOf(e)==='รายวัน'?'warn':'pri'}">${payOf(e)}</span>`:'<span class="hint">-</span>'}</td><td><span class="tag">${e.level?'L'+e.level:'ลูกจ้าง'}</span></td>
     <td style="white-space:nowrap">${gradeChips(e)}</td><td><b>${fmt1(x.avg)}</b></td><td style="white-space:nowrap">${compCell((db.comp[e.id]||{}).core)}</td><td style="white-space:nowrap">${compCell((db.comp[e.id]||{}).managerial)}</td><td style="white-space:nowrap">${ymd(e.start)}</td><td style="white-space:nowrap" title="${esc(posSrcTxt(posSince(e)))}">${posTen(e)}</td><td style="white-space:nowrap">${ymd(e.birth,1)}</td><td>${esc(e.edu.lvl||'-')}</td><td style="min-width:260px;font-size:12.5px">${orgLine(e,'<br>')||'-'}</td><td style="min-width:170px;font-size:12.5px">${e.hist.length?`<b>${e.hist.length} ครั้ง</b><div class="hint">ล่าสุด: ${esc(e.hist[e.hist.length-1].to)} · มีผล ${esc(effDate(e.hist[e.hist.length-1].date))}</div>`:'<span class="hint">-</span>'}</td>
     <td>${x.pass?'<span class="tag ok">ผ่าน</span>':`<span class="tag bad" title="${esc(x.why.join(' · '))}">ไม่ผ่าน</span>`}${n?` <span class="tag ${STCLS[n.status]||'pri'}">${esc(n.status)}</span>`:''}</td>
-    <td style="white-space:nowrap">${n?`${nomClosed(n)&&CAN.nom?`<button class="btn sm pri" data-reopen="${esc(n.id)}" title="พนักงานมีรายการเสนอชื่อได้รายการเดียว — เปิดรายการเดิมอีกครั้งเป็น ร่าง">↻ เปิดรายการเดิมอีกครั้ง</button> `:''}<button class="btn sm" data-n="${esc(n.id)}">ดูรายการ</button>`:(CAN.nom?(x.pass?`<button class="btn sm pri" data-nom="${esc(e.id)}" title="เลือกตำแหน่งที่ขอปรับ ตรวจคุณสมบัติ แล้วเข้าแฟ้ม Portfolio">＋ เสนอปรับ</button>`:`<button class="btn sm" data-nom="${esc(e.id)}" style="border-color:var(--warn);color:var(--warn)" title="ไม่ผ่านเกณฑ์เบื้องต้น — เสนอเป็นกรณีพิเศษได้ (ต้องระบุเหตุผล)">＋ เสนอปรับ (กรณีพิเศษ)</button>`)+` <button class="btn sm" data-pfn="${esc(e.id)}" title="ไปที่แฟ้มประวัติ Portfolio 5 ขั้นโดยตรง ไม่ต้องเลือกตำแหน่งที่ขอปรับ">📁 เสนอผลงาน (Portfolio)</button>`:'')}</td></tr>`}).join('')||'<tr><td colspan="16" class="hint">ไม่พบข้อมูล</td></tr>';
+    <td style="white-space:nowrap">${n?`${nomClosed(n)&&CAN.nom?`<button class="btn sm pri" data-reopen="${esc(n.id)}" title="พนักงานมีรายการเสนอชื่อได้รายการเดียว — เปิดรายการเดิมอีกครั้งเป็น ร่าง">↻ เปิดรายการเดิมอีกครั้ง</button> `:''}<button class="btn sm" data-n="${esc(n.id)}">ดูรายการ</button>`:(CAN.nom?(x.pass?`<button class="btn sm pri" data-nom="${esc(e.id)}" title="เลือกตำแหน่งที่ขอปรับ ตรวจคุณสมบัติ แล้วเข้าแฟ้ม Portfolio">＋ เสนอปรับ</button>`:`<button class="btn sm" data-nom="${esc(e.id)}" style="border-color:var(--warn);color:var(--warn)" title="ไม่ผ่านเกณฑ์เบื้องต้น — เสนอเป็นกรณีพิเศษได้ (ต้องระบุเหตุผล)">＋ เสนอปรับ (กรณีพิเศษ)</button>`)+` <button class="btn sm" data-pfn="${esc(e.id)}" title="ไปที่แฟ้มประวัติ Portfolio 5 ขั้นโดยตรง ไม่ต้องเลือกตำแหน่งที่ขอปรับ">📁 เสนอผลงาน (Portfolio)</button>`:'')}</td></tr>`}).join('')||'<tr><td colspan="17" class="hint">ไม่พบข้อมูล</td></tr>';
   $('#fmore').innerHTML=a.length>f.lim?`<button class="btn" id="fm">แสดงเพิ่ม (${a.length-f.lim} คน)</button>`:'';
   if($('#fm'))$('#fm').onclick=()=>{f.lim+=200;rEmps()};
   $$('#fbody [data-d]').forEach(x=>x.onclick=ev=>{ev.preventDefault();openEmp(x.dataset.d)});
@@ -758,7 +770,7 @@ function openEmp(id){
   const bars=GRADE_YEARS.map(y=>{const g=e.grades[y],p=GP[g]||0;return `<div class="bar"><span class="n">ปี ${y}</span><i style="width:${p/4.3*55}%"></i><span class="gr ${gcls(g)}">${esc(g||'–')}</span></div>`}).join('');
   modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2 style="margin:0;font-size:20px">${esc(e.name)} ${e.nick?`<span class="hint">(${esc(e.nick)})</span>`:''}</h2><div class="hint">รหัส ${esc(e.id)} · ${esc(e.pos)} · Level ${e.level}</div></div><button class="btn sm" onclick="closeModal()">✕ ปิด</button></div>
   <div class="grid g2" style="margin-top:14px"><div><h3 style="margin:0 0 6px;font-size:15px">ข้อมูลทั่วไป</h3><dl class="kv"><dt>กลุ่มงาน</dt><dd>${esc(e.group||'-')} ${e.groupCode?`<span class="hint">(รหัส ${esc(e.groupCode)})</span>`:''}</dd><dt>สายงาน</dt><dd>${esc(e.line||'-')} ${e.lineCode?`<span class="hint">(รหัส ${esc(e.lineCode)})</span>`:''}</dd><dt>ฝ่าย</dt><dd>${esc(e.dept||'-')} ${e.deptCode?`<span class="hint">(รหัส ${esc(e.deptCode)})</span>`:''}</dd><dt>แผนก</dt><dd>${esc(e.section||'-')}</dd>
-    <dt>เพศ</dt><dd>${esc(e.sex)}</dd><dt>วันเริ่มงาน</dt><dd>${thDate(e.start)} <b>(อายุงาน ${ymd(e.start)})</b></dd><dt>อายุงานในตำแหน่งปัจจุบัน</dt><dd><b>${posTen(e)}</b> <span class="hint">${esc(posSrcTxt(posSince(e)))}</span></dd><dt>วันเกิด</dt><dd>${thDate(e.birth)}${e.birth?` (<b>อายุตัว ${ymd(e.birth)}</b>)`:''}</dd>
+    <dt>เพศ</dt><dd>${esc(e.sex)}</dd><dt>ประเภทพนักงาน</dt><dd>${esc(payOf(e)||'-')}${e.empType?` <span class="hint">(${esc(e.empType)}${e.empStatus&&e.empStatus!=='บรรจุ'?' · '+esc(e.empStatus):''})</span>`:''}</dd><dt>วันเริ่มงาน</dt><dd>${thDate(e.start)} <b>(อายุงาน ${ymd(e.start)})</b></dd><dt>อายุงานในตำแหน่งปัจจุบัน</dt><dd><b>${posTen(e)}</b> <span class="hint">${esc(posSrcTxt(posSince(e)))}</span></dd><dt>วันเกิด</dt><dd>${thDate(e.birth)}${e.birth?` (<b>อายุตัว ${ymd(e.birth)}</b>)`:''}</dd>
     <dt>การศึกษาปัจจุบัน</dt><dd>${esc([e.edu.lvl,e.edu.major,e.edu.inst,e.edu.year].filter(Boolean).join(' · ')||'-')}</dd>
     <dt>วุฒิเดิม</dt><dd>${esc([e.edu.lvl0,e.edu.major0,e.edu.inst0,e.edu.year0].filter(Boolean).join(' · ')||'-')}</dd></dl></div>
     <div><h3 style="margin:0 0 6px;font-size:15px">เกรดประเมิน</h3>${bars}<div style="margin-top:8px">เฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด <b>${fmt1(x.avg)}</b> · ${x.pass?'<span class="tag ok">ผ่านเกณฑ์เบื้องต้น</span>':'<span class="tag bad">ไม่ผ่านเกณฑ์</span>'}</div>${x.why.length?`<ul class="hint" style="margin:6px 0 0 18px;padding:0">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}</div></div>
@@ -1755,7 +1767,7 @@ const OA={sc:0,xe:null,emp:null,tab:'tree',edit:'',add:'',open:new Set(),sel:new
 const ouMap=U=>new Map((U||[]).map(u=>[u.id,u]));
 const ouSort=(a,b)=>String(a.code||'~').localeCompare(String(b.code||'~'),'th')||String(a.name).localeCompare(String(b.name),'th');
 function ouPath(u,M){const p={};let x=u,g=0;while(x&&g++<6){p[x.type]=x;x=x.parent?M.get(x.parent):null}return p}
-function ouRow(e,leaf,M){const p=ouPath(leaf,M),f=(t,k)=>p[t]?p[t][k]||'':'';return{id:e.id,group:f('group','name'),groupCode:f('group','code'),line:f('line','name'),lineCode:f('line','code'),dept:f('dept','name'),deptCode:f('dept','code'),section:f('section','name')}}
+function ouRow(e,leaf,M){const p=ouPath(leaf,M);if(p.line&&p.group&&p.line.code&&p.line.code===p.group.code)delete p.line;const f=(t,k)=>p[t]?p[t][k]||'':'';return{id:e.id,group:f('group','name'),groupCode:f('group','code'),line:f('line','name'),lineCode:f('line','code'),dept:f('dept','name'),deptCode:f('dept','code'),section:f('section','name')}}
 function ouLeafOf(e,U){
   const m=(t,c,n)=>U.find(u=>u.type===t&&(c?u.code===c:(!u.code&&u.name===n)));
   const d=m('dept',e.deptCode,e.dept);
@@ -1829,6 +1841,7 @@ function ouEmpsHtml(){
       <div class="row" style="margin-top:6px"><div><label>กลุ่มงาน</label><select id="ouTg">${opt(G,OA.tg)}</select></div><div><label>สายงาน</label><select id="ouTl">${opt(L,OA.tl)}</select></div><div><label>ฝ่าย</label><select id="ouTd">${opt(Dp,OA.td)}</select></div><div><label>แผนก</label><select id="ouTs">${opt(S,OA.ts)}</select></div>
       <div style="flex:0"><button class="btn pri" data-ou="move"${OA.sel.size?'':' disabled'}>ย้าย</button></div></div>
       <div class="hint" style="margin-top:6px">เลือกจนถึงระดับล่างสุดที่ต้องการ (อย่างน้อยกลุ่มงาน) — ระบบเติมระดับบนให้ตามโครงสร้างอัตโนมัติ</div></div>
+    <div style="padding:10px 12px;border:1px solid #e3dcf6;border-radius:12px;margin:10px 0;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><div><label>ตั้งประเภทพนักงานให้ที่เลือก (${OA.sel.size} คน)</label><select id="ouPay"><option value="รายเดือน">รายเดือน</option><option value="รายวัน">รายวัน</option></select></div><button class="btn pri" data-ou="paySet"${OA.sel.size?'':' disabled'}>ตั้งค่า</button></div>
     <div class="hint" style="margin:6px 0">พบ ${list.length} คน${list.length>sh.length?` (แสดง ${sh.length})`:''} · ตัวกรองด้านบนใช้ร่วมกับหน้าภาพรวม/รายชื่อพนักงาน</div>
     <div class="scroll"><table><thead><tr><th><input type="checkbox" style="width:18px;height:18px;padding:0;min-width:0" id="ouAll"${allSel?' checked':''}></th><th>รหัส</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>สังกัดปัจจุบัน</th></tr></thead><tbody>${sh.map(e=>`<tr><td><input type="checkbox" style="width:18px;height:18px;padding:0;min-width:0" data-ousel="${esc(e.id)}"${OA.sel.has(e.id)?' checked':''}></td><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.pos)}</td><td style="font-size:12.5px">${orgLine(e,' › ')||'-'}</td></tr>`).join('')||'<tr><td colspan="5" class="hint">ไม่พบข้อมูล</td></tr>'}</tbody></table></div>
     ${list.length>sh.length?'<div style="margin-top:8px"><button class="btn" data-ou="more">แสดงเพิ่ม</button></div>':''}`}
@@ -1875,6 +1888,8 @@ async function ouClick(ev){
     if(a==='xeapply'){if(!confirm('นำเข้าจาก empeo: เพิ่มพนักงานใหม่ '+OA.xe.add.length+' คน และปรับสังกัด '+OA.xe.org.length+' คนตามไฟล์ ?'))return;b.disabled=true;await ouXeApply();return}
     if(a==='empcancel'){OA.emp=null;return ouRender()}
     if(a==='empapply'){b.disabled=true;await ouEmpeoApply();return}
+    if(a==='paySet'){const v=($('#ouPay')||{}).value,rows=[...OA.sel].map(i=>empOf(i)).filter(Boolean).map(e=>({id:e.id,group:e.group||'',groupCode:e.groupCode||'',line:e.line||'',lineCode:e.lineCode||'',dept:e.dept||'',deptCode:e.deptCode||'',section:e.section||'',payType:v}));
+      if(!rows.length||!v)return;b.disabled=true;await ouApplyRows(rows);OA.sel.clear();ouMsg(`ตั้งประเภทพนักงานเป็น "${v}" ให้ ${rows.length} คนแล้ว`);render();return}
     if(a==='tog'){OA.open.has(id)?OA.open.delete(id):OA.open.add(id);return ouRender()}
     if(a==='clrsel'){OA.sel.clear();return ouRender()}
     if(a==='move'||a==='mvto'){
@@ -1894,6 +1909,7 @@ async function ouEmpeoRead(file){
   const U=db.orgUnits||[],M=ouMap(U),un=new Map(),used=new Set(),R={add:[],ren:[],mov:[],skip:[],miss:[],file:file.name,total:E.length};
   E.forEach(e=>{
     const par=un.get(e.pid);
+    if(e.type==='line'&&par&&par.type==='group'&&par.code===e.code){un.set(e.eid,par);used.add(par.id);return}
     let ex=e.type==='section'?(par&&U.find(u=>u.type==='section'&&u.parent===par.id&&u.name===e.name)):U.find(u=>u.type===e.type&&u.code===e.code);
     if(ex){un.set(e.eid,ex);used.add(ex.id);if(ex.name!==e.name)R.ren.push({u:ex,name:e.name});if(par&&ex.parent!==par.id&&e.type!=='group')R.mov.push({u:ex,parent:par.id,pname:par.name})}
     else{if(e.type!=='group'&&!par){R.skip.push(e);return}
@@ -1925,20 +1941,21 @@ async function ouXeRead(file){
   if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ');
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
   if(!rows.length||!('รหัส' in rows[0])||!('กลุ่มงาน' in rows[0])||!('วันเริ่มทำงาน' in rows[0]))throw new Error('ไฟล์ไม่ใช่ Employee Data Report จาก empeo (ไม่พบคอลัมน์ รหัส / กลุ่มงาน / วันเริ่มทำงาน)');
+  rows.forEach(r=>{const gc=xeCode(r['รหัสกลุ่มงาน']),gn=String(r['กลุ่มงาน']||'').trim();if(gc)GROUPS.c.add(gc);if(gn)GROUPS.n.add(gn)});
   const S=v=>String(v==null?'':v).trim(),have=new Map(db.emps.map(e=>[e.id,e])),R={file:file.name,total:0,add:[],org:[],same:0,miss:[],types:{}};const seen=new Set();
   rows.forEach(r=>{const id=S(r['รหัส']);if(!id||seen.has(id))return;seen.add(id);R.total++;
-    const o={id,group:S(r['กลุ่มงาน']),groupCode:xeCode(r['รหัสกลุ่มงาน']),line:S(r['สายงาน']),lineCode:xeCode(r['รหัสสายงาน']),dept:S(r['ฝ่าย']),deptCode:xeCode(r['รหัสฝ่าย']),section:S(r['แผนก'])},e0=have.get(id);
-    if(e0){if(ouDiff(e0,o))R.org.push(o);else R.same++;return}
+    const o=normOrg({id,group:S(r['กลุ่มงาน']),groupCode:xeCode(r['รหัสกลุ่มงาน']),line:S(r['สายงาน']),lineCode:xeCode(r['รหัสสายงาน']),dept:S(r['ฝ่าย']),deptCode:xeCode(r['รหัสฝ่าย']),section:S(r['แผนก'])}),e0=have.get(id);o.payType=payNorm(S(r['ประเภทการจ้างงาน']));o.empType=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'');
+    if(e0){if(ouDiff(e0,o)||(o.payType||'')!==(e0.payType||'')||(o.empType&&o.empType!==(e0.empType||'')))R.org.push(o);else R.same++;return}
     const lm=/Level\s*(\d+)/i.exec(S(r['ระดับ'])),first=S(r['ชื่อ']),last=S(r['นามสกุล']),typ=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'')||'-';
     R.types[typ]=(R.types[typ]||0)+1;
-    R.add.push({...o,id,src:'empeo',sex:S(r['เพศ']),name:(first+' '+last).trim(),first,last,nick:S(r['ชื่อเล่น']),pos:S(r['ชื่อตำแหน่ง']),level:lm?+lm[1]:0,empType:typ,empStatus:S(r['สถานะ']),company:S(r['บริษัท']),
+    R.add.push({...o,id,src:'empeo',sex:S(r['เพศ']),name:(first+' '+last).trim(),first,last,nick:S(r['ชื่อเล่น']),pos:S(r['ชื่อตำแหน่ง']),level:lm?+lm[1]:0,payType:o.payType,empType:typ,empStatus:S(r['สถานะ']),company:S(r['บริษัท']),
       grades:{},hist:[],start:xeDate(r['วันเริ่มทำงาน']),birth:xeDate(r['วันเกิด']),edu:{lvl:S(r['ระดับการศึกษา']),major:S(r['วิชาเอก'])||S(r['คณะ']),inst:S(r['สถานศึกษา']),year:'',lvl0:'',major0:'',inst0:'',year0:''}})});
   R.miss=db.emps.filter(e=>!seen.has(e.id));return R}
 function ouXeHtml(){
   const R=OA.xe,th='<th style="text-align:left">';
   return `<div class="hint" style="margin:10px 0">เทียบไฟล์ <b>${esc(R.file)}</b> (${R.total} คน) กับฐานข้อมูลของระบบนี้ — ยึดสังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก) ตามไฟล์ empeo และเพิ่มพนักงานที่ยังไม่มีในระบบ · ข้อมูลอื่นของพนักงานที่มีอยู่แล้ว (เกรด ประวัติ การศึกษา ฯลฯ) ไม่ถูกแก้ไข</div>
     <div style="position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;display:flex;gap:8px"><button class="btn pri" data-ou="xeapply"${R.add.length||R.org.length?'':' disabled'}>นำเข้า (เพิ่มพนักงานใหม่ ${R.add.length} · ปรับสังกัด ${R.org.length})</button><button class="btn" data-ou="xecancel">ยกเลิก</button></div>
-    <div class="grid g4" style="margin:8px 0"><div class="kpi"><span>ในไฟล์</span><b>${R.total}</b></div><div class="kpi"><span>พนักงานใหม่ (ยังไม่มีในระบบ)</span><b style="color:var(--ok)">${R.add.length}</b></div><div class="kpi"><span>สังกัดต่างจากระบบ → ปรับตามไฟล์</span><b style="color:#c2339a">${R.org.length}</b></div><div class="kpi"><span>สังกัดตรงกันแล้ว</span><b>${R.same}</b></div></div>
+    <div class="grid g4" style="margin:8px 0"><div class="kpi"><span>ในไฟล์</span><b>${R.total}</b></div><div class="kpi"><span>พนักงานใหม่ (ยังไม่มีในระบบ)</span><b style="color:var(--ok)">${R.add.length}</b></div><div class="kpi"><span>สังกัด/ประเภทต่างจากระบบ → ปรับตามไฟล์</span><b style="color:#c2339a">${R.org.length}</b></div><div class="kpi"><span>สังกัดตรงกันแล้ว</span><b>${R.same}</b></div></div>
     ${Object.keys(R.types).length?`<div class="hint">พนักงานใหม่แยกตามประเภท: ${Object.entries(R.types).map(([k,v])=>`${esc(k)} ${v} คน`).join(' · ')}</div>`:''}
     ${R.add.length?`<h3 style="margin:14px 0 6px;font-size:16px">พนักงานใหม่ที่จะเพิ่ม <span class="hint">(${R.add.length})</span></h3><div class="scroll"><table><thead><tr>${th}รหัส</th>${th}ชื่อ-สกุล</th>${th}ประเภท</th>${th}ตำแหน่ง</th>${th}Level</th>${th}เริ่มงาน</th>${th}สังกัด</th></tr></thead><tbody>${R.add.slice(0,200).map(e=>`<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.empType)}${e.empStatus&&e.empStatus!=='บรรจุ'?` <span class="tag warn">${esc(e.empStatus)}</span>`:''}</td><td>${esc(e.pos)}</td><td>${e.level||'-'}</td><td>${esc(thDate(e.start))}</td><td style="font-size:12.5px">${orgLine(e,' › ')||'-'}</td></tr>`).join('')}</tbody></table></div>${R.add.length>200?'<div class="hint">แสดง 200 รายการแรก</div>':''}`:''}
     ${R.miss.length?`<h3 style="margin:14px 0 6px;font-size:16px">อยู่ในระบบนี้แต่ไม่พบในไฟล์ <span class="hint">(${R.miss.length} คน — ไม่แตะต้อง)</span></h3><div class="hint">${R.miss.map(e=>esc(e.id)).join(' · ')}</div>`:''}`}
