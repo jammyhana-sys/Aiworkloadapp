@@ -845,6 +845,12 @@ function autoQual(e,lines){
   const ten=yearsBetween(e.start)||0,sin=posSince(e),posY=yearsBetween(sin.iso)||0;
   const best=Math.max(eduRankOf(e.edu&&e.edu.lvl),eduRankOf(e.edu&&e.edu.lvl0));
   return lines.map(raw=>{const s=raw.replace(/^\s*[-•]\s*/,'');
+    /* สมรรถนะ (Competency): ทักษะความเป็นผู้บริหาร → Managerial · สมรรถนะหลัก → Core — ผ่านเมื่อคะแนน ≥ 70 (เกรด B ขึ้นไป) · ต่ำกว่า 60 = ไม่ผ่าน · 60–69 ให้พิจารณาเอง */
+    {const kind=/ทักษะ(?:ความเป็น)?ผู้บริหาร|ความเป็นผู้บริหาร|ภาวะผู้นำ|Managerial/i.test(s)?'managerial':/สมรรถนะหลัก|Core\s*Competency/i.test(s)?'core':'';
+      if(kind){const c=(db.comp[e.id]||{})[kind],nm=kind==='managerial'?'Managerial Competency':'Core Competency';
+        if(!c||c.score==null||isNaN(+c.score))return {state:'manual',note:`ต้องตรวจเอง — ยังไม่มีผลประเมิน ${nm} ของพนักงานคนนี้ (นำเข้าที่ นำเข้า/ตั้งค่า)`};
+        const sc=+c.score,g=c.grade||'-';
+        return sc>=70?{state:'pass',note:`✓ ระบบตรวจ: ${nm} ${fmt1(sc)} คะแนน (เกรด ${g}) ≥ 70`}:sc<60?{state:'fail',note:`✗ ระบบตรวจ: ${nm} ${fmt1(sc)} คะแนน (เกรด ${g}) ต่ำกว่า 60`}:{state:'manual',note:`ต้องตรวจเอง: ${nm} ${fmt1(sc)} คะแนน (เกรด ${g}) อยู่ช่วง 60–69`}}}
     /* วุฒิการศึกษา */
     if(/วุฒิ|ปริญญา|ปวส|ปวช/.test(s)&&!/ประสบการณ์|ปี/.test(s.replace(/พ\.ศ\.|ปริญญา/g,''))){const need=eduReqRank(s);
       if(need)return best>=need?{state:'pass',note:`✓ ระบบตรวจ: วุฒิสูงสุด ${EDU_NAME[best]} (${[e.edu.lvl,e.edu.major].filter(Boolean).join(' ')}) ≥ ${EDU_NAME[need]} · สาขาให้ตรวจเอง`}:{state:'fail',note:`✗ ระบบตรวจ: วุฒิสูงสุด ${EDU_NAME[best]} ต่ำกว่า ${EDU_NAME[need]}`};
