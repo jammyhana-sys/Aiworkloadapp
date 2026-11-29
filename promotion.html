@@ -32,7 +32,7 @@ main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
 input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:#fff;width:100%;min-height:40px}
 textarea{resize:vertical}
 label{display:block;font-size:13px;color:var(--mut);margin:0 0 4px;font-weight:600}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:150px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.msb{width:100%;display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer;min-height:44px}.msp{position:absolute;z-index:60;left:0;top:100%;margin-top:4px;min-width:100%;width:max-content;max-width:420px;max-height:340px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(40,30,90,.22);padding:4px 0}.msi{display:flex;gap:8px;align-items:center;margin:0;padding:6px 12px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;line-height:1.3}.msi:hover{background:#f4f2ff}.msg{background:#f8f7ff;font-size:13px}.msck{width:18px;height:18px;min-width:18px;padding:0;margin:0}.row>div{flex:1;min-width:150px}
 .scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:68vh}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 th{position:sticky;top:0;background:#eef0ff;text-align:left;padding:9px 10px;white-space:nowrap;z-index:1;cursor:pointer;user-select:none}
@@ -644,21 +644,51 @@ function dDemoHtml(emps,ev,noms){
     ${dDemoTbl('ประเภทการจ้าง (รายเดือน / รายวัน)',emps,ev,st,e=>payOf(e)||D_NA,[...PAY_T,D_NA])}
     ${dDemoTbl('ระดับการศึกษาสูงสุด',emps,ev,st,e=>{const r=eduBest(e);return r?EDU_NAME[r]:D_NA},eduOrder)}</div>`}
 /* ---- ตัวกรององค์กร (กลุ่ม › สายงาน › ฝ่าย › แผนก) ใช้ร่วมกันทั้งหน้าภาพรวมและรายชื่อพนักงาน ---- */
-const dashSt=()=>V.dash=V.dash||{dim:'group',f:{group:'',line:'',dept:'',section:''}};
+const dashSt=()=>V.dash=V.dash||{dim:'group',open:'',f:{group:null,line:null,dept:null,section:null,etype:null}};
 const PAY_T=['รายเดือน','รายวัน'],ET_T=['พนักงานประจำ','ลูกจ้างโครงการ','ลูกจ้างชั่วคราว','ลูกจ้างรายวัน'],payOf=e=>e?(e.payType||(e.level>0&&!e.empType?'รายเดือน':'')):'',empTypeOf=e=>e?(e.empType||(e.level>0?'พนักงานประจำ':'')):'',payNorm=s=>/รายวัน/.test(s||'')?'รายวัน':/รายเดือน/.test(s||'')?'รายเดือน':'';
-const orgScope=e=>{const F=dashSt().f;return D_KEYS.every(([k])=>!F[k]||e[k]===F[k])&&(!F.pay||(F.pay==='-'?!payOf(e):payOf(e)===F.pay))&&(!F.etype||(F.etype==='-'?!empTypeOf(e):empTypeOf(e)===F.etype))};
+/* ตัวกรององค์กรแบบเลือกหลายรายการ (checkbox + เลือกทั้งหมด + แยกกลุ่มตามหน่วยงานแม่) — null = ทั้งหมด, array = เฉพาะที่เลือก */
+const FK_ALL=[...D_KEYS,['etype','ประเภทพนักงาน']],FK_PARENT={line:'group',dept:'line',section:'dept'};
+const fSel=(F,k)=>Array.isArray(F[k])?F[k]:null;
+const fVal=(e,k)=>k==='etype'?(empTypeOf(e)||''):(e[k]||'');
+const orgScope=e=>{const F=dashSt().f;for(const[k]of FK_ALL){const s=fSel(F,k);if(s&&!s.includes(fVal(e,k)))return false}return true};
+const orgFilterActive=()=>{const F=dashSt().f;return FK_ALL.some(([k])=>fSel(F,k))};
+function orgOptsFor(k,F){
+  if(k==='etype'){const c={};db.emps.forEach(e=>{const v=empTypeOf(e)||'';c[v]=(c[v]||0)+1});return [...ET_T.map(v=>({v,p:'',n:c[v]||0})),...(c['']?[{v:'',p:'',n:c['']}]:[])]}
+  const inF=e=>{for(const[x]of D_KEYS){if(x===k)break;const s=fSel(F,x);if(s&&!s.includes(e[x]||''))return false}return true};
+  const m=new Map();
+  db.emps.filter(inF).forEach(e=>{const v=e[k]||'',pk=FK_PARENT[k],p=pk?(e[pk]||(k==='dept'?e.group:'')||'(ไม่ระบุ)'):'',key=v+'\u0001'+p;if(!m.has(key))m.set(key,{v,p,n:0});m.get(key).n++});
+  return [...m.values()].sort((a,b)=>(a.p===b.p?0:a.p==='(ไม่ระบุ)'?1:b.p==='(ไม่ระบุ)'?-1:a.p.localeCompare(b.p,'th'))||(a.v===''?1:b.v===''?-1:a.v.localeCompare(b.v,'th')))}
+const MSC={};
 function orgFilterInner(){
-  const F=dashSt().f;
-  const inF=(e,upto)=>{for(const[k]of D_KEYS){if(k===upto)break;if(F[k]&&e[k]!==F[k])return false}return true};
-  const opts=k=>[...new Set(db.emps.filter(e=>inF(e,k)&&e[k]).map(e=>e[k]))].sort((a,b)=>a.localeCompare(b,'th'));
-  F.pay='';const filt=D_KEYS.some(([k])=>F[k])||!!F.etype,cnt=db.emps.filter(orgScope).length;
-  const etOpt=`<div style="flex:0;min-width:150px"><label>ประเภทพนักงาน</label><select data-df="etype"><option value="">ทั้งหมด</option>${ET_T.map(o=>`<option${F.etype===o?' selected':''} value="${o}">${o}</option>`).join('')}<option${F.etype==='-'?' selected':''} value="-">(ไม่ระบุ)</option></select></div>`;
-  const payOpt=`<div style="flex:0;min-width:140px"><label>ประเภทการจ้าง</label><select data-df="pay"><option value="">ทั้งหมด</option>${PAY_T.map(o=>`<option${F.pay===o?' selected':''} value="${o}">${o}</option>`).join('')}<option${F.pay==='-'?' selected':''} value="-">(ไม่ระบุ)</option></select></div>`;
-  return `<div class="row" style="align-items:flex-end">${D_KEYS.map(([k,l])=>`<div style="flex:1;min-width:150px"><label>${l}</label><select data-df="${k}"><option value="">ทั้งหมด</option>${opts(k).map(o=>`<option${F[k]===o?' selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`).join('')}${etOpt}<div style="flex:0"><button class="btn sm" data-dreset="1"${filt?'':' disabled'}>ล้างตัวกรอง</button></div></div>
-    ${filt?`<div class="hint" style="margin-top:8px">กำลังแสดงเฉพาะ: ${D_KEYS.filter(([k])=>F[k]).map(([k,l])=>`${l} ${esc(F[k])}`).join(' › ')}${F.etype?` · ประเภทพนักงาน ${F.etype==='-'?'(ไม่ระบุ)':F.etype}`:''}${F.pay?` · ประเภทการจ้าง ${F.pay==='-'?'(ไม่ระบุ)':F.pay}`:''} · ${cnt} คน</div>`:''}`}
+  const D=dashSt(),F=D.f,cnt=db.emps.filter(orgScope).length;
+  const box=([k,l])=>{
+    const O=orgOptsFor(k,F),sel=fSel(F,k);MSC[k]=O;
+    const isOn=o=>!sel||sel.includes(o.v),allOn=O.length&&O.every(isOn),lab=o=>o.v||'(ไม่ระบุ)';
+    const nOn=O.filter(isOn).length,sum=!sel||allOn?'ทั้งหมด':!sel.length?'ไม่เลือก':(nOn===1?lab(O.find(isOn)):`เลือก ${nOn} จาก ${O.length}`);
+    const groups=[];O.forEach((o,i)=>{let g=groups.find(x=>x.p===o.p);if(!g){g={p:o.p,items:[]};groups.push(g)}g.items.push(i)});
+    const body=groups.map((g,gi)=>`${g.p?`<label class="msi msg"><input type="checkbox" class="msck" data-msg="${k}" data-gp="${gi}"${g.items.every(i=>isOn(O[i]))?' checked':''}> <b>${esc(g.p)}</b> <span class="hint">(${g.items.reduce((s,i)=>s+O[i].n,0)})</span></label>`:''}${g.items.map(i=>`<label class="msi" style="${g.p?'padding-left:30px':''}"><input type="checkbox" class="msck" data-msv="${k}" data-i="${i}"${isOn(O[i])?' checked':''}> ${esc(lab(O[i]))} <span class="hint">(${O[i].n})</span></label>`).join('')}`).join('');
+    return `<div class="msel" data-k="${k}" style="position:relative;flex:1;min-width:${k==='etype'?150:140}px"><label>${l}</label><button type="button" class="msb" data-ms="${k}"><span>${esc(sum)}</span><span style="opacity:.6">▾</span></button>
+      <div class="msp${D.open===k?'':' hide'}"><label class="msi" style="border-bottom:1px solid var(--line);font-weight:700"><input type="checkbox" class="msck" data-msall="${k}"${allOn?' checked':''}> เลือกทั้งหมด</label>${body||'<div class="hint" style="padding:8px 12px">ไม่มีรายการ</div>'}</div></div>`};
+  const names=k=>{const O=MSC[k]||[],s=fSel(F,k);return s.map(v=>v||'(ไม่ระบุ)').slice(0,3).join(', ')+(s.length>3?` +${s.length-3}`:'')};
+  const act=FK_ALL.filter(([k])=>fSel(F,k));
+  return `<div class="row" style="align-items:flex-end">${FK_ALL.map(box).join('')}<div style="flex:0"><button class="btn sm" data-dreset="1"${act.length?'':' disabled'}>ล้างตัวกรอง</button></div></div>
+    ${act.length?`<div class="hint" style="margin-top:8px">กำลังแสดงเฉพาะ: ${act.map(([k,l])=>`${l} ${esc(names(k))}`).join(' › ')} · ${cnt} คน</div>`:''}`}
 function orgFilterWire(box,after){
-  box.onchange=e=>{const s=e.target.closest('[data-df]');if(!s)return;const F=dashSt().f,k=s.getAttribute('data-df');F[k]=s.value;let a=false;D_KEYS.forEach(([x])=>{if(a)F[x]='';if(x===k)a=true});after()};
-  box.onclick=e=>{if(!e.target.closest('[data-dreset]'))return;const F=dashSt().f;D_KEYS.forEach(([x])=>F[x]='');F.pay='';F.etype='';after()}}
+  const run=()=>{const p=box.querySelector('.msp:not(.hide)'),st=p?p.scrollTop:0;after();const np=document.querySelector('.msp:not(.hide)');if(np&&st)np.scrollTop=st};
+  const prune=(F,k)=>{let go=false;D_KEYS.forEach(([x])=>{if(go){const s=fSel(F,x);if(s){const ok=new Set(orgOptsFor(x,F).map(o=>o.v)),f=s.filter(v=>ok.has(v));F[x]=f.length||!s.length?f:null}}if(x===k)go=true})};
+  box.onchange=e=>{const t=e.target,F=dashSt().f;let k,O;
+    if(t.dataset.msall){k=t.dataset.msall;F[k]=t.checked?null:[]}
+    else if(t.dataset.msv||t.dataset.msg){k=t.dataset.msv||t.dataset.msg;O=MSC[k]||[];const cur=new Set(fSel(F,k)||O.map(o=>o.v));
+      const idx=t.dataset.msv?[+t.dataset.i]:O.map((o,i)=>i).filter(i=>{const gs=[...new Set(O.map(o=>o.p))];return O[i].p===gs[+t.dataset.gp]});
+      idx.forEach(i=>t.checked?cur.add(O[i].v):cur.delete(O[i].v));
+      F[k]=O.length&&O.every(o=>cur.has(o.v))?null:[...cur]}
+    else return;
+    prune(F,k);run()};
+  box.onclick=e=>{
+    const b=e.target.closest('[data-ms]');
+    if(b){const D=dashSt(),k=b.getAttribute('data-ms');D.open=D.open===k?'':k;box.querySelectorAll('.msp').forEach(p=>p.classList.add('hide'));if(D.open){const p=b.parentElement.querySelector('.msp');if(p)p.classList.remove('hide')}return}
+    if(e.target.closest('[data-dreset]')){const F=dashSt().f;FK_ALL.forEach(([x])=>F[x]=null);dashSt().open='';after()}};
+  if(!window.__msOn){window.__msOn=1;document.addEventListener('click',ev=>{if(ev.target.closest('.msel'))return;const D=dashSt();if(!D.open)return;D.open='';document.querySelectorAll('.msp').forEach(p=>p.classList.add('hide'))})}}
 function rDash(){
   const el=$('#v-dash');if(!db.emps.length){el.innerHTML=needData();return}
   const D=dashSt(),F=D.f;
@@ -686,7 +716,7 @@ function rDash(){
   const toLv={};act.filter(n=>!n.portfolioOnly&&n.toLevel!==''&&n.toLevel!=null).forEach(n=>{const k='Level '+n.toLevel;toLv[k]=(toLv[k]||0)+1});
   const fun=[['พนักงานทั้งหมด',emps.length,'#94a3b8'],['ผ่านเกณฑ์เบื้องต้น',passN,'#10b981'],['ถูกเสนอชื่อ',act.length,'#c2339a'],['ส่งเข้ากระบวนการอนุมัติแล้ว',sent,'#6366f1'],['ผ่านการพิจารณา',stc['ผ่านการพิจารณา'],'#059669']];
   const fmx=Math.max(1,fun[0][1]);
-  const filt=D_KEYS.some(([k])=>F[k]);
+  const filt=orgFilterActive();
   el.innerHTML=`<div class="card noprint" style="margin-bottom:16px" id="orgFD">${orgFilterInner()}</div>
   <div class="grid g4" style="margin-bottom:12px">
     <div class="kpi"><span>พนักงาน${filt?'ในขอบเขต':'ทั้งหมด'}</span><b>${emps.length}</b></div>
