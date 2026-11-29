@@ -403,7 +403,7 @@ function idpDetailsHtml(rows){const A=idpAnalyze(rows);return A.gs.filter(g=>g.n
 async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
-  db.emps=E.map(r=>r.data);db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
+  db.emps=E.map(r=>r.data);db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;
 }
 /* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
@@ -1722,11 +1722,133 @@ function rReqs(){
     <div class="grid g2" style="margin-top:10px"><div><b>คุณสมบัติ</b><div class="pre">${esc(r.qual)}</div></div><div><b>ภารกิจ</b><div class="pre">${esc(r.mission)}</div></div></div>${r.auth?`<div class="hint pre" style="margin-top:8px">อำนาจอนุมัติ: ${esc(r.auth)}</div>`:''}</div>`).join('');
 }
 
+/* ===== ฐานข้อมูลโครงสร้างองค์กร (กลุ่ม › สายงาน › ฝ่าย › แผนก) + สังกัดพนักงาน — แก้ไขได้เฉพาะ Super Admin ===== */
+const OU_T=[['group','กลุ่มงาน'],['line','สายงาน'],['dept','ฝ่าย'],['section','แผนก']],OU_L=Object.fromEntries(OU_T);
+const OU_PARENT={line:['group'],dept:['line','group'],section:['dept']},OU_CHILD={group:['line','dept'],line:['dept'],dept:['section'],section:[]};
+const OA={tab:'tree',edit:'',add:'',sel:new Set(),q:'',lim:150,msg:'',tg:'',tl:'',td:'',ts:''};
+const ouMap=U=>new Map((U||[]).map(u=>[u.id,u]));
+const ouSort=(a,b)=>String(a.code||'~').localeCompare(String(b.code||'~'),'th')||String(a.name).localeCompare(String(b.name),'th');
+function ouPath(u,M){const p={};let x=u,g=0;while(x&&g++<6){p[x.type]=x;x=x.parent?M.get(x.parent):null}return p}
+function ouRow(e,leaf,M){const p=ouPath(leaf,M),f=(t,k)=>p[t]?p[t][k]||'':'';return{id:e.id,group:f('group','name'),groupCode:f('group','code'),line:f('line','name'),lineCode:f('line','code'),dept:f('dept','name'),deptCode:f('dept','code'),section:f('section','name')}}
+function ouLeafOf(e,U){
+  const m=(t,c,n)=>U.find(u=>u.type===t&&(c?u.code===c:(!u.code&&u.name===n)));
+  const d=m('dept',e.deptCode,e.dept);
+  if(e.section&&d){const s=U.find(u=>u.type==='section'&&u.name===e.section&&u.parent===d.id);if(s)return s}
+  return d||m('line',e.lineCode,e.line)||m('group',e.groupCode,e.group)||null}
+function ouCounts(U){const M=ouMap(U),C={};db.emps.forEach(e=>{let x=ouLeafOf(e,U),g=0;while(x&&g++<6){C[x.id]=(C[x.id]||0)+1;x=x.parent?M.get(x.parent):null}});return C}
+const ouDiff=(e,r)=>['group','groupCode','line','lineCode','dept','deptCode','section'].some(k=>(r[k]||'')!==(e[k]||''));
+const ouMsg=(m,bad)=>{OA.msg=m?`<div class="${bad?'tag bad':'tag ok'}" style="display:block;margin:8px 0;padding:8px 12px;white-space:normal">${esc(m)}</div>`:'';ouRender()};
+async function ouLoad(){const r=await sb.from('promo_org_units').select('*').range(0,4999);db.orgUnits=r.error?null:(r.data||[]).map(x=>({...x.data,id:x.id}))}
+async function ouSaveUnits(newU,delIds){
+  const old=ouMap(db.orgUnits),up=newU.filter(u=>{const o=old.get(u.id);return !o||JSON.stringify([o.type,o.code,o.name,o.parent])!==JSON.stringify([u.type,u.code,u.name,u.parent])}).map(u=>({id:u.id,data:{type:u.type,code:u.code||'',name:u.name,parent:u.parent||''},updated_at:new Date().toISOString()}));
+  if(up.length){const r=await sb.from('promo_org_units').upsert(up);if(r.error)throw r.error}
+  if(delIds&&delIds.length){const r=await sb.from('promo_org_units').delete().in('id',delIds);if(r.error)throw r.error}}
+async function ouApplyRows(rows){
+  if(!rows.length)return 0;
+  for(let i=0;i<rows.length;i+=200){const r=await sb.rpc('promo_org_apply_rows',{p_rows:rows.slice(i,i+200)});if(r.error)throw r.error}
+  rows.forEach(r=>{const e=empOf(r.id);if(e)Object.assign(e,r)});return rows.length}
+/* บันทึกการแก้หน่วยงาน แล้วคำนวณสังกัดพนักงานที่ได้รับผลกระทบใหม่ทั้งหมด */
+async function ouCommit(newU,delIds){
+  const oldU=db.orgUnits||[],M=ouMap(newU),rows=[];
+  db.emps.forEach(e=>{const l=ouLeafOf(e,oldU);if(!l)return;const nl=M.get(l.id);if(!nl)return;const r=ouRow(e,nl,M);if(ouDiff(e,r))rows.push(r)});
+  await ouSaveUnits(newU,delIds);db.orgUnits=newU;
+  const n=await ouApplyRows(rows);return n}
+async function ouSeed(){
+  const U=[...(db.orgUnits||[])],by=ouMap(U);
+  const add=(id,type,code,name,parent)=>{if(!by.has(id)){const u={id,type,code,name,parent};by.set(id,u);U.push(u)}return id};
+  db.emps.forEach(e=>{let par='',dpar='';
+    if(e.group||e.groupCode)par=add('g'+(e.groupCode||e.group),'group',e.groupCode||'',e.group||e.groupCode,'');
+    if(e.line||e.lineCode)par=add('l'+(e.lineCode||e.line),'line',e.lineCode||'',e.line||e.lineCode,par);
+    if(e.dept||e.deptCode){par=add('d'+(e.deptCode||e.dept),'dept',e.deptCode||'',e.dept||e.deptCode,par);dpar=par}
+    if(e.section&&dpar)add('s'+(e.deptCode||e.dept)+'|'+e.section,'section','',e.section,dpar)});
+  await ouSaveUnits(U,[]);db.orgUnits=U}
+function ouTreeHtml(){
+  const U=db.orgUnits;
+  if(U===undefined)return '<div class="hint">กำลังโหลด…</div>';
+  if(U===null)return '<div class="hint" style="margin:14px 0">ยังไม่พบตารางฐานข้อมูล — ให้รัน <b>supabase_update_hub73.sql</b> ใน Supabase SQL Editor ก่อน แล้วรีเฟรชหน้านี้</div>';
+  const M=ouMap(U),C=ouCounts(U),kids=pid=>U.filter(u=>(u.parent||'')===pid).sort(ouSort);
+  const par=(u)=>{const ok=OU_PARENT[u.type]||[];return U.filter(x=>ok.includes(x.type)&&x.id!==u.id).sort(ouSort)};
+  const form=(u,isAdd)=>{const t=isAdd?null:u;return `<div style="margin:6px 0 10px 0;padding:10px 12px;border:1.5px solid var(--pri);border-radius:12px;background:#f8f7ff" data-ouf="${esc(u?u.id:'ROOT')}">
+    <div class="row">${isAdd?`<div style="flex:0;min-width:130px"><label>ประเภท</label><select id="ouT">${(u?OU_CHILD[u.type]:['group']).map(k=>`<option value="${k}">${OU_L[k]}</option>`).join('')}</select></div>`:''}
+    <div style="flex:0;min-width:110px"><label>รหัส</label><input id="ouC" value="${esc(isAdd?'':t.code||'')}" placeholder="เช่น 31001"></div>
+    <div style="flex:2;min-width:220px"><label>ชื่อ</label><input id="ouN" value="${esc(isAdd?'':t.name)}" placeholder="ชื่อหน่วยงาน"></div>
+    ${!isAdd&&t.type!=='group'?`<div style="flex:2;min-width:220px"><label>สังกัดภายใต้ (ย้ายหน่วยงาน)</label><select id="ouP">${par(t).map(x=>`<option value="${esc(x.id)}"${t.parent===x.id?' selected':''}>${OU_L[x.type]}: ${esc(x.name)}</option>`).join('')}</select></div>`:''}
+    <div style="flex:0;display:flex;gap:6px"><button class="btn pri sm" data-ou="${isAdd?'addok':'editok'}" data-id="${esc(u?u.id:'')}">บันทึก</button><button class="btn sm" data-ou="cancel">ยกเลิก</button></div></div>
+    ${!isAdd?'<div class="hint" style="margin-top:6px">การเปลี่ยนชื่อ/รหัส/สังกัด จะอัปเดตพนักงานทุกคนในหน่วยงานนี้อัตโนมัติ (ผู้อนุมัติที่ถูกมอบขอบเขตด้วยรหัสเดิมต้องตั้งค่าที่ Flow อนุมัติใหม่)</div>':''}</div>`};
+  const node=(u,d)=>`<div style="margin-left:${d*20}px;border-left:${d?'2px solid #e3dcf6':'0'};padding-left:${d?10:0}px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 0"><span class="tag" style="min-width:58px;text-align:center">${OU_L[u.type]}</span>
+      <b>${u.code?esc(u.code)+' · ':''}${esc(u.name)}</b><span class="hint">${C[u.id]||0} คน</span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm" data-ou="edit" data-id="${esc(u.id)}">✏️ แก้ไข</button>${OU_CHILD[u.type].length?`<button class="btn sm" data-ou="add" data-id="${esc(u.id)}">＋ เพิ่มใต้นี้</button>`:''}<button class="btn sm" data-ou="del" data-id="${esc(u.id)}" style="color:var(--bad)">🗑</button></span></div>
+    ${OA.edit===u.id?form(u,false):''}${OA.add===u.id?form(u,true):''}
+    ${kids(u.id).map(k=>node(k,d+1)).join('')}</div>`;
+  const roots=U.filter(u=>!u.parent||!M.has(u.parent)).sort(ouSort);
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn pri sm" data-ou="add" data-id="ROOT">＋ เพิ่มกลุ่มงาน</button><button class="btn sm" data-ou="seed" title="เพิ่มหน่วยงานที่ยังไม่มีในฐานข้อมูล จากสังกัดของพนักงานที่นำเข้า (ไม่ลบหรือทับของเดิม)">⟳ สร้าง/เติมโครงสร้างจากข้อมูลพนักงาน</button><span class="hint" style="align-self:center">${U.length} หน่วยงาน</span></div>
+    ${OA.add==='ROOT'?form(null,true):''}${roots.length?roots.map(r=>node(r,0)).join(''):'<div class="hint" style="margin:14px 0">ยังไม่มีโครงสร้าง — กด "สร้าง/เติมโครงสร้างจากข้อมูลพนักงาน" เพื่อเริ่มต้นจากสังกัดที่นำเข้าไว้แล้ว</div>'}`}
+function ouEmpsHtml(){
+  const U=db.orgUnits;if(U===null)return ouTreeHtml();if(!U.length)return '<div class="hint" style="margin:14px 0">ยังไม่มีโครงสร้างองค์กร — ไปแท็บ "โครงสร้างองค์กร" แล้วกดสร้างจากข้อมูลพนักงานก่อน</div>';
+  const q=OA.q.toLowerCase(),list=db.emps.filter(e=>orgScope(e)&&(!q||[e.id,e.name,e.nick,e.pos].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.id.localeCompare(b.id));
+  const sh=list.slice(0,OA.lim),opt=(arr,sel)=>`<option value="">— เลือก —</option>`+arr.sort(ouSort).map(x=>`<option value="${esc(x.id)}"${sel===x.id?' selected':''}>${x.code?esc(x.code)+' · ':''}${esc(x.name)}</option>`).join('');
+  const G=U.filter(u=>u.type==='group'),L=U.filter(u=>u.type==='line'&&(!OA.tg||u.parent===OA.tg)),Dp=U.filter(u=>u.type==='dept'&&(OA.tl?u.parent===OA.tl:OA.tg?(u.parent===OA.tg||(ouMap(U).get(u.parent)||{}).parent===OA.tg):true)),S=U.filter(u=>u.type==='section'&&(!OA.td||u.parent===OA.td));
+  const allSel=sh.length&&sh.every(e=>OA.sel.has(e.id));
+  return `<div class="card noprint" style="margin:10px 0" id="orgFA">${orgFilterInner()}</div>
+    <div class="row" style="margin:8px 0"><div style="flex:2"><label>ค้นหา</label><input id="ouQ" type="search" placeholder="รหัส / ชื่อ / ตำแหน่ง" value="${esc(OA.q)}"></div></div>
+    <div style="padding:10px 12px;border:1.5px solid var(--pri);border-radius:12px;background:#f8f7ff;margin:10px 0"><b>ย้ายพนักงานที่เลือก (${OA.sel.size} คน) ไปสังกัด</b>
+      <div class="row" style="margin-top:6px"><div><label>กลุ่มงาน</label><select id="ouTg">${opt(G,OA.tg)}</select></div><div><label>สายงาน</label><select id="ouTl">${opt(L,OA.tl)}</select></div><div><label>ฝ่าย</label><select id="ouTd">${opt(Dp,OA.td)}</select></div><div><label>แผนก</label><select id="ouTs">${opt(S,OA.ts)}</select></div>
+      <div style="flex:0"><button class="btn pri" data-ou="move"${OA.sel.size?'':' disabled'}>ย้าย</button></div></div>
+      <div class="hint" style="margin-top:6px">เลือกจนถึงระดับล่างสุดที่ต้องการ (อย่างน้อยกลุ่มงาน) — ระบบเติมระดับบนให้ตามโครงสร้างอัตโนมัติ</div></div>
+    <div class="hint" style="margin:6px 0">พบ ${list.length} คน${list.length>sh.length?` (แสดง ${sh.length})`:''} · ตัวกรองด้านบนใช้ร่วมกับหน้าภาพรวม/รายชื่อพนักงาน</div>
+    <div class="scroll"><table><thead><tr><th><input type="checkbox" style="width:18px;height:18px;padding:0;min-width:0" id="ouAll"${allSel?' checked':''}></th><th>รหัส</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>สังกัดปัจจุบัน</th></tr></thead><tbody>${sh.map(e=>`<tr><td><input type="checkbox" style="width:18px;height:18px;padding:0;min-width:0" data-ousel="${esc(e.id)}"${OA.sel.has(e.id)?' checked':''}></td><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.pos)}</td><td style="font-size:12.5px">${orgLine(e,' › ')||'-'}</td></tr>`).join('')||'<tr><td colspan="5" class="hint">ไม่พบข้อมูล</td></tr>'}</tbody></table></div>
+    ${list.length>sh.length?'<div style="margin-top:8px"><button class="btn" data-ou="more">แสดงเพิ่ม</button></div>':''}`}
+function ouRender(){
+  const b=$('#modalBody');if(!b)return;const sc=$('#modal').scrollTop;
+  b.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2 style="margin:0;font-size:20px">🏢 ฐานข้อมูลโครงสร้างองค์กรและสังกัดพนักงาน</h2><div class="hint">กลุ่มงาน › สายงาน › ฝ่าย › แผนก — แก้ไขได้ · บันทึกลงฐานข้อมูลกลาง (เฉพาะ Super Admin)</div></div><button class="btn sm" onclick="closeModal()">✕ ปิด</button></div>
+    <div class="row" style="gap:8px;margin:12px 0 4px"><button class="btn${OA.tab==='tree'?' pri':''}" data-ou="tab" data-id="tree">โครงสร้างองค์กร</button><button class="btn${OA.tab==='emps'?' pri':''}" data-ou="tab" data-id="emps">จัดสังกัดพนักงาน</button></div>
+    ${OA.msg}${OA.tab==='tree'?ouTreeHtml():ouEmpsHtml()}`;
+  const fa=$('#orgFA');if(fa)orgFilterWire(fa,()=>{OA.lim=150;ouRender()});
+  b.onclick=ouClick;b.onchange=ouChange;const q=$('#ouQ');if(q)q.oninput=e=>{OA.q=e.target.value;OA.lim=150;ouRender();const n=$('#ouQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}};
+  $('#modal').scrollTop=sc}
+function ouChange(e){
+  const t=e.target;
+  if(t.id==='ouTg'){OA.tg=t.value;OA.tl=OA.td=OA.ts='';ouRender()}else if(t.id==='ouTl'){OA.tl=t.value;OA.td=OA.ts='';ouRender()}else if(t.id==='ouTd'){OA.td=t.value;OA.ts='';ouRender()}else if(t.id==='ouTs'){OA.ts=t.value}
+  else if(t.id==='ouAll'){const q=OA.q.toLowerCase();db.emps.filter(x=>orgScope(x)&&(!q||[x.id,x.name,x.nick,x.pos].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,OA.lim).forEach(x=>t.checked?OA.sel.add(x.id):OA.sel.delete(x.id));ouRender()}
+  else if(t.dataset&&t.dataset.ousel){t.checked?OA.sel.add(t.dataset.ousel):OA.sel.delete(t.dataset.ousel);ouRender()}}
+async function ouClick(ev){
+  const b=ev.target.closest('[data-ou]');if(!b)return;const a=b.dataset.ou,id=b.dataset.id||'',U=db.orgUnits||[],M=ouMap(U);
+  try{
+    if(a==='tab'){OA.tab=id;OA.msg='';OA.edit=OA.add='';return ouRender()}
+    if(a==='edit'){OA.edit=id;OA.add='';OA.msg='';return ouRender()}
+    if(a==='add'){OA.add=id;OA.edit='';OA.msg='';return ouRender()}
+    if(a==='cancel'){OA.edit=OA.add='';return ouRender()}
+    if(a==='more'){OA.lim+=200;return ouRender()}
+    if(a==='seed'){if(!confirm('เพิ่มหน่วยงานที่ยังไม่มีในฐานข้อมูล จากสังกัดของพนักงานที่นำเข้า? (ไม่ลบหรือทับของเดิม)'))return;b.disabled=true;await ouSeed();return ouMsg(`เติมโครงสร้างแล้ว — ตอนนี้มี ${db.orgUnits.length} หน่วยงาน`)}
+    if(a==='del'){const u=M.get(id);if(!u)return;if(U.some(x=>x.parent===id))return ouMsg('ลบไม่ได้: ยังมีหน่วยงานย่อยอยู่ภายใต้ — ย้ายหรือลบหน่วยงานย่อยก่อน',1);
+      const n=ouCounts(U)[id]||0;if(n)return ouMsg(`ลบไม่ได้: ยังมีพนักงาน ${n} คนสังกัดอยู่ — ย้ายพนักงานออกก่อน (แท็บ จัดสังกัดพนักงาน)`,1);
+      if(!confirm(`ลบ ${OU_L[u.type]} "${u.name}" ?`))return;await ouSaveUnits(U.filter(x=>x.id!==id),[id]);db.orgUnits=U.filter(x=>x.id!==id);return ouMsg('ลบแล้ว')}
+    if(a==='editok'||a==='addok'){
+      const code=($('#ouC').value||'').trim(),name=($('#ouN').value||'').trim();if(!name)return ouMsg('กรุณาใส่ชื่อ',1);
+      let u,list;
+      if(a==='addok'){const type=$('#ouT').value;if(type!=='section'&&!code)return ouMsg('กรุณาใส่รหัส (ใช้แมปกับสิทธิ์และไฟล์พนักงาน)',1);
+        if(code&&U.some(x=>x.type===type&&x.code===code))return ouMsg(`รหัส ${code} มีอยู่แล้วใน${OU_L[type]}`,1);
+        u={id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),type,code,name,parent:id==='ROOT'?'':id};list=[...U,u]}
+      else{const o=M.get(id);if(!o)return;const pEl=$('#ouP');const parent=pEl?pEl.value:(o.parent||'');
+        if(o.type!=='section'&&!code)return ouMsg('กรุณาใส่รหัส',1);if(code&&U.some(x=>x.id!==id&&x.type===o.type&&x.code===code))return ouMsg(`รหัส ${code} มีอยู่แล้วใน${OU_L[o.type]}`,1);
+        u={...o,code,name,parent};list=U.map(x=>x.id===id?u:x)}
+      b.disabled=true;const n=await ouCommit(list,[]);OA.edit=OA.add='';ouMsg(`บันทึกแล้ว${n?` — อัปเดตสังกัดพนักงาน ${n} คน`:''}`);render();return}
+    if(a==='move'){
+      const leafId=OA.ts||OA.td||OA.tl||OA.tg;if(!leafId)return ouMsg('เลือกสังกัดปลายทางอย่างน้อยกลุ่มงาน',1);
+      const leaf=M.get(leafId),rows=[...OA.sel].map(i=>empOf(i)).filter(Boolean).map(e=>ouRow(e,leaf,M)).filter(r=>ouDiff(empOf(r.id),r));
+      if(!rows.length)return ouMsg('พนักงานที่เลือกอยู่ในสังกัดนี้อยู่แล้ว',1);
+      if(!confirm(`ย้ายพนักงาน ${rows.length} คน ไปที่:\n${[ouPath(leaf,M).group,ouPath(leaf,M).line,ouPath(leaf,M).dept,ouPath(leaf,M).section].filter(Boolean).map(x=>x.name).join(' › ')} ?`))return;
+      b.disabled=true;await ouApplyRows(rows);OA.sel.clear();ouMsg(`ย้ายพนักงาน ${rows.length} คนแล้ว`);render();return}
+  }catch(er){ouMsg('ไม่สำเร็จ: '+errTxt(er)+(/promo_org_|promo_emp_org|promo_org_units/.test(String(er&&er.message))?' (ยังไม่ได้รัน supabase_update_hub73.sql?)':''),1)}}
+function openOrgAdmin(){if(!FLOW.sup)return;OA.msg='';OA.edit=OA.add='';modal('');ouRender();if(db.orgUnits===undefined)ouLoad().then(ouRender)}
+const orgCardHtml=()=>FLOW.sup?`<div class="card"><h2>โครงสร้างองค์กรและสังกัดพนักงาน</h2><div class="hint" style="margin-bottom:10px">ฐานข้อมูลกลุ่มงาน › สายงาน › ฝ่าย › แผนก แก้ไข/ย้าย/เพิ่ม/ลบได้ และกำหนดสังกัดของพนักงานรายคนหรือเป็นกลุ่ม — การแก้ไขมีผลกับสิทธิ์เห็นข้อมูลของผู้อนุมัติ ตัวกรอง และรายงานทั้งหมด · นำเข้า Excel ใหม่แล้ว สังกัดที่แก้ไว้จะไม่ถูกทับ</div><button class="btn pri" id="orgAdm">🏢 จัดการโครงสร้างองค์กร / สังกัดพนักงาน</button> <span class="hint">${db.orgUnits===null?'ยังไม่ได้รัน supabase_update_hub73.sql':db.orgUnits?db.orgUnits.length+' หน่วยงานในฐานข้อมูล':''}</span></div>`:'';
+
 function rData(){
   const el=$('#v-data'),c=db.cfg,lgc=legacyLocal();
   const legacyCard=lgc?`<div class="card" style="border:1px solid #f1c27a"><h2>พบข้อมูลเดิมค้างในเบราว์เซอร์นี้</h2><div class="hint" style="margin-bottom:10px">ข้อมูลจากเวอร์ชันเก็บในเครื่อง: พนักงาน ${lgc.emps.length} คน · รายการเสนอชื่อ ${lgc.noms.length} รายการ — ควรย้ายขึ้นระบบกลางแล้วลบออกจากเครื่อง เพราะมีข้อมูลเกรดรายบุคคล</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${CAN.manage?'<button class="btn pri" id="lgGo">ย้ายขึ้นระบบกลาง (แล้วลบในเครื่อง)</button>':''}<button class="btn bad" id="lgDel">ลบข้อมูลเดิมในเครื่องนี้</button></div></div>`:'';
-  el.innerHTML=`<div class="card"><h2>นำเข้าข้อมูลจาก Excel</h2>
+  el.innerHTML=`${orgCardHtml()}<div class="card"><h2>นำเข้าข้อมูลจาก Excel</h2>
     <div class="hint" style="margin-bottom:10px">ใช้ไฟล์ "ไฟล์พิจารณาคุณสมบัติ" (ชีต <b>ข้อกำหนด</b> + <b>พนักงานปัจจุบัน</b>) — ระบบอ่านเกรดปี 2564–2568 การศึกษาปัจจุบัน/เดิม วันเริ่มงาน สังกัด และประวัติปรับตำแหน่ง · นำเข้าซ้ำได้ (รายการเสนอชื่อเดิมไม่หาย)</div>
     <input type="file" id="fx" accept=".xlsx,.xls" style="max-width:420px"> <div id="fmsg" class="hint" style="margin-top:10px">${db.imported?`ข้อมูลล่าสุด: ${esc(db.imported.file)} · ${db.imported.n} คน · นำเข้า ${new Date(db.imported.at).toLocaleString('th-TH')}`:'ยังไม่เคยนำเข้า'}</div></div>
   ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าประกาศแต่งตั้ง / เลื่อนตำแหน่ง (.docx) → เพิ่มประวัติการปรับตำแหน่ง</h2>
@@ -1803,7 +1925,7 @@ function rData(){
     try{const r=await empeoImport(f,(i,t)=>{m.textContent=`กำลังบันทึก ${i}/${t} คน…`});
       m.innerHTML=`<span style="color:var(--ok)">✓ นำเข้าจาก empeo สำเร็จ: ${r.emps} คน · ${r.rows} รายการในรายงาน · เพิ่มใหม่ ${r.added} รายการ (ที่เหลือซ้ำกับของเดิม)</span>`+(r.unmatched.length?`<div class="hint" style="margin-top:6px">ไม่อยู่ในรายชื่อพนักงานของระบบ ${r.unmatched.length} คน (ข้าม)</div>`:'')}
     catch(er){m.innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}${/promo_training/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub66.sql)':''}</span>`}};
-  $('#fx').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#fmsg').textContent='กำลังอ่านไฟล์และบันทึกขึ้นระบบกลาง…';
+  if($('#orgAdm'))$('#orgAdm').onclick=openOrgAdmin;$('#fx').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#fmsg').textContent='กำลังอ่านไฟล์และบันทึกขึ้นระบบกลาง…';
     try{if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');const r=await doImport(await f.arrayBuffer(),f.name);
       $('#fmsg').innerHTML=`<span style="color:var(--ok)">✓ นำเข้าสำเร็จ: พนักงาน ${r.emps} คน (ใหม่ ${r.added}) · ข้อกำหนดตำแหน่ง ${r.reqs} ระดับ</span>`}catch(er){$('#fmsg').innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}</span>`}};
   $('#cSave').onclick=async()=>{const cfg={minAvg:+$('#cAvg').value||0,minGrade:+$('#cMin').value,gradeYears:+$('#cYrs').value,minTenure:Math.max(MIN_POS_YEARS,+$('#cTen').value||0),yearBE:c.yearBE};
