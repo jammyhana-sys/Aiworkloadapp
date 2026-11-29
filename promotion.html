@@ -2075,13 +2075,14 @@ async function ouClick(ev){
     if(a==='xeapply'){if(!confirm('นำเข้าจาก empeo: เพิ่มพนักงานใหม่ '+OA.xe.add.length+' คน และปรับสังกัด '+OA.xe.org.length+' คนตามไฟล์ ?'))return;b.disabled=true;await ouXeApply();return}
     if(a==='empcancel'){OA.emp=null;return ouRender()}
     if(a==='empapply'){b.disabled=true;await ouEmpeoApply();return}
-    if(a==='empdel'){const ids=[...OA.sel];if(!ids.length)return;
-      const lst=ids.slice(0,6).map(i=>{const e=empOf(i);return i+' '+(e?e.name:'')}).join('\n')+(ids.length>6?`\n… และอีก ${ids.length-6} คน`:'');
+    if(a==='empdel'||a==='xedelmiss'){const ids=a==='xedelmiss'?(OA.xe?OA.xe.miss.map(e=>e.id):[]):[...OA.sel];if(!ids.length)return;
+      const lst=ids.slice(0,8).map(i=>{const e=empOf(i);return i+' '+(e?e.name:'')}).join('\n')+(ids.length>8?`\n… และอีก ${ids.length-8} คน`:'');
       if(!confirm(`ลบพนักงาน ${ids.length} คน ออกจากฐานข้อมูล?\n\n${lst}\n\n• ลบข้อมูลพนักงานและข้อมูลที่ผูกไว้ (JD, ประวัติอบรม, IDP, Competency) ถาวร\n• คนที่มีรายการเสนอชื่ออยู่จะไม่ถูกลบ\n• การนำเข้า Excel/empeo ครั้งต่อไปจะข้ามคนเหล่านี้`))return;
       if(!confirm('ยืนยันอีกครั้ง — การลบนี้ย้อนกลับไม่ได้ (ถ้าต้องการนำกลับ ต้องกด "นำกลับ" ที่หน้านำเข้าพนักงานจาก empeo แล้วนำเข้าไฟล์ใหม่)'))return;
       b.disabled=true;const r=await sb.rpc('promo_emp_delete',{p_ids:ids});if(r.error)throw r.error;
       const res=r.data||{},gone=new Set(res.deleted_ids||[]),blk=res.blocked||[];
       db.emps=db.emps.filter(e=>!gone.has(e.id));[db.jd,db.idp,db.train,db.comp].forEach(m=>{if(m)gone.forEach(i=>delete m[i])});ids.forEach(i=>{if(gone.has(i))OA.sel.delete(i)});
+      if(a==='xedelmiss')OA.xe=null;
       ouMsg(`ลบพนักงานออกจากฐานข้อมูลแล้ว ${gone.size} คน${blk.length?` · ลบไม่ได้ ${blk.length} คน เพราะมีรายการเสนอชื่ออยู่ (${blk.join(', ')}) — ยกเลิกหรือลบรายการเสนอชื่อก่อน`:''}`,blk.length>0);render();return}
     if(a==='xerestore'){const ids=OA.xe?OA.xe.skipped:[];if(!ids.length)return;if(!confirm(`นำกลับพนักงานที่ลบไว้ ${ids.length} คน? (ระบบจะรับเข้าอีกครั้งเมื่อนำเข้าไฟล์ในครั้งถัดไป)`))return;
       const r=await sb.from('promo_emp_excluded').delete().in('emp_id',ids);if(r.error)throw r.error;OA.xe=null;ouMsg('นำกลับแล้ว — เลือกไฟล์ empeo ใหม่อีกครั้งเพื่อนำเข้า');return}
@@ -2163,7 +2164,7 @@ function ouXeHtml(){
     ${Object.keys(R.types).length?`<div class="hint">พนักงานใหม่แยกตามประเภท: ${Object.entries(R.types).map(([k,v])=>`${esc(k)} ${v} คน`).join(' · ')}</div>`:''}
     ${R.add.length?`<h3 style="margin:14px 0 6px;font-size:16px">พนักงานใหม่ที่จะเพิ่ม <span class="hint">(${R.add.length})</span></h3><div class="scroll"><table><thead><tr>${th}รหัส</th>${th}ชื่อ-สกุล</th>${th}ประเภท</th>${th}ตำแหน่ง</th>${th}Level</th>${th}เริ่มงาน</th>${th}สังกัด</th></tr></thead><tbody>${R.add.slice(0,200).map(e=>`<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.empType)}${e.empStatus&&e.empStatus!=='บรรจุ'?` <span class="tag warn">${esc(e.empStatus)}</span>`:''}</td><td>${esc(e.pos)}</td><td>${e.level||'-'}</td><td>${esc(thDate(e.start))}</td><td style="font-size:12.5px">${orgLine(e,' › ')||'-'}</td></tr>`).join('')}</tbody></table></div>${R.add.length>200?'<div class="hint">แสดง 200 รายการแรก</div>':''}`:''}
     ${R.skipped&&R.skipped.length?`<div class="hint" style="margin:8px 0"><b>ข้าม ${R.skipped.length} คน</b> เพราะถูกลบออกจากฐานข้อมูลไว้ก่อนหน้า (${R.skipped.slice(0,10).map(esc).join(', ')}${R.skipped.length>10?' …':''}) <button class="btn sm" data-ou="xerestore">นำกลับ</button></div>`:''}
-    ${R.miss.length?`<h3 style="margin:14px 0 6px;font-size:16px">อยู่ในระบบนี้แต่ไม่พบในไฟล์ <span class="hint">(${R.miss.length} คน — ไม่แตะต้อง)</span></h3><div class="hint">${R.miss.map(e=>esc(e.id)).join(' · ')}</div>`:''}`}
+    ${R.miss.length?`<h3 style="margin:14px 0 6px;font-size:16px">อยู่ในระบบนี้แต่ไม่พบในไฟล์ <span class="hint">(${R.miss.length} คน)</span> <button class="btn sm" data-ou="xedelmiss" style="color:var(--bad);border-color:var(--bad);margin-left:8px">🗑 ลบคนเหล่านี้ออกจากฐานข้อมูล</button></h3><div class="hint">${R.miss.map(e=>esc(e.id)).join(' · ')}</div>`:''}`}
 async function ouXeApply(){
   const R=OA.xe,before=db.emps.length;let ins=0;
   const rowsAdd=R.add;for(let i=0;i<rowsAdd.length;i+=100){const r=await sb.rpc('promo_emp_add_rows',{p_rows:rowsAdd.slice(i,i+100)});if(r.error)throw r.error;ins+=+r.data||0}
