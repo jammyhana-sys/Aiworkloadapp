@@ -403,7 +403,7 @@ function idpDetailsHtml(rows){const A=idpAnalyze(rows);return A.gs.filter(g=>g.n
 async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
-  db.emps=orgNormAll(E.map(r=>r.data));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
+  db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
 }
 /* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
@@ -480,7 +480,15 @@ const normOrg=e=>{if(!e)return e;
   if(e.line&&((e.lineCode&&GROUPS.c.has(e.lineCode))||(!e.lineCode&&GROUPS.n.has(e.line)))){e.line='';e.lineCode=''}
   if(e.dept||e.deptCode){const bad=(e.deptCode&&GROUPS.c.has(e.deptCode))||(!e.deptCode&&GROUPS.n.has(e.dept))||(e.dept&&e.dept===e.group);if(bad){e.dept='';e.deptCode=''}}
   return e};
-const orgNormAll=list=>{(list||[]).forEach(e=>{if(e.groupCode)GROUPS.c.add(e.groupCode);if(e.group)GROUPS.n.add(e.group)});try{ORG_BASE.filter(u=>u.t==='group').forEach(u=>{GROUPS.c.add(u.c);GROUPS.n.add(u.n)})}catch(_){}(list||[]).forEach(normOrg);return list};
+/* ชื่อหน่วยงานตามรหัส: ใช้ชื่อที่พนักงานส่วนใหญ่ในรหัสนั้นใช้ (เติมชื่อที่ว่าง / รวมชื่อที่ต่างกันในรหัสเดียวกัน) เพื่อให้ตัวกรอง รายชื่อ และ Flow นับตรงกัน */
+function orgCanonNames(list){
+  const P=[['groupCode','group','group'],['lineCode','line','line'],['deptCode','dept','dept']],cnt=new Map();
+  (list||[]).forEach(e=>P.forEach(([c,n])=>{if(e[c]&&e[n]){const k=c+'|'+e[c],m=cnt.get(k)||{};m[e[n]]=(m[e[n]]||0)+1;cnt.set(k,m)}}));
+  const best=k=>{const m=cnt.get(k);return m?Object.entries(m).sort((a,b)=>b[1]-a[1]||b[0].length-a[0].length)[0][0]:''};
+  (list||[]).forEach(e=>P.forEach(([c,n,t])=>{if(!e[c])return;let v=best(c+'|'+e[c]);
+    if(!v){const u=(Array.isArray(db.orgUnits)?db.orgUnits:[]).find(x=>x.type===t&&x.code===e[c]);v=u?u.name:''}
+    if(v&&e[n]!==v)e[n]=v}));
+  return list}const orgNormAll=list=>{(list||[]).forEach(e=>{if(e.groupCode)GROUPS.c.add(e.groupCode);if(e.group)GROUPS.n.add(e.group)});try{ORG_BASE.filter(u=>u.t==='group').forEach(u=>{GROUPS.c.add(u.c);GROUPS.n.add(u.n)})}catch(_){}(list||[]).forEach(normOrg);return list};
 const orgLine=(e,sep)=>[[e.group,e.groupCode],[e.line,e.lineCode],[e.dept,e.deptCode],[e.section,'']].filter(x=>x[0]||x[1]).map(([n,c])=>esc(n)+(c?` <span class="hint">(${esc(c)})</span>`:'')).join(sep);
 const thDate=iso=>{if(!iso)return '-';const [y,m,d]=iso.split('-');return `${d}/${m}/${+y+543}`};
 const reqOf=l=>db.reqs.find(r=>r.level===l);
@@ -2162,7 +2170,7 @@ async function ouXeApply(){
   const n=await ouApplyRows(R.org);
   /* โหลดรายชื่อกลับจากฐานข้อมูลจริง เพื่อให้ทุกหน้าแสดงตรงกับที่บันทึกไว้ และตรวจว่าครบ */
   const q=await sb.from('promo_employees').select('data').range(0,9999);if(q.error)throw q.error;
-  db.emps=orgNormAll((q.data||[]).map(x=>x.data));
+  db.emps=orgCanonNames(orgNormAll((q.data||[]).map(x=>x.data)));
   let sy=null;if(Array.isArray(db.orgUnits))sy=await ouSeed(true);
   const exp=before+R.add.length,bad=db.emps.length!==exp;
   OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — ในระบบตอนนี้ ${db.emps.length} คน (ก่อนนำเข้า ${before} + เพิ่มใหม่ ${ins} จาก ${R.add.length}) · ปรับสังกัด/ประเภท ${n} คน${sy&&(sy.nAdd||sy.nUpd)?` · โครงสร้างองค์กร (Flow): เพิ่ม ${sy.nAdd} หน่วย ปรับชื่อ/สังกัด ${sy.nUpd} หน่วย`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}${bad?` ⚠ คาดว่าควรได้ ${exp} คน — ตรวจว่ารัน supabase_update_hub74.sql แล้ว`:''}`,bad);render()}
