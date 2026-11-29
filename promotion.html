@@ -947,6 +947,9 @@ const orgUnder=code=>{const s=new Set([code]);let ch=true;while(ch){ch=false;ORG
 const orgDepth=u=>u.t==='group'?0:u.t==='line'?1:(orgOf(u.p)&&orgOf(u.p).t==='line'?2:1);
 const orgTree=()=>{const out=[];ORG.filter(u=>u.t==='group').forEach(g=>{out.push(g);const walk=p=>ORG.filter(u=>u.p===p).forEach(u=>{out.push(u);walk(u.c)});walk(g.c)});return out};
 const headName=u=>u&&u.h?u.h.split(/\s+(?=ประธาน|รักษาการ)/)[0].trim():'';
+/* นับพนักงานของหน่วยงานแบบตรงระดับ (ใช้รหัสกลุ่ม/สายงาน/ฝ่ายของตัวเอง) ให้ตรงกับหน้าภาพรวม — ไม่นับซ้ำคนที่รหัสข้ามสังกัด */
+const inUnitExact=(e,u)=>u.t==='group'?e.groupCode===u.c:u.t==='line'?e.lineCode===u.c:e.deptCode===u.c;
+const cntExact=c=>{const u=orgOf(c);return u?db.emps.filter(e=>inUnitExact(e,u)).length:0};
 const empInUnit=(e,set)=>!set||set.has(e.groupCode)||set.has(e.lineCode)||set.has(e.deptCode);
 /* ---- ซิงก์โครงสร้างองค์กรจากฐานข้อมูล (promo_org_units) ไปใช้ทุกที่: Flow อนุมัติ / ตัวเลือกหน่วยงาน / ขอบเขตผู้อนุมัติ ---- */
 const ORG_BASE=ORG.slice();
@@ -1118,7 +1121,7 @@ function rNoms(){
 }
 const apKey=s=>!s||!s.type||s.type==='all'?'all':(s.type+':'+((s.keys||[])[0]||''));
 const secKey=(d,n)=>'s:'+d+'|'+n;
-const unitNodes=()=>{const out=[];orgTree().forEach(u=>{out.push({v:u.c,key:'unit:'+u.c,label:u.n,indent:orgDepth(u),icon:u.t==='group'?'■':u.t==='line'?'▸':'·',n:db.emps.filter(e=>empInUnit(e,orgUnder(u.c))).length,unit:u});
+const unitNodes=()=>{const out=[];orgTree().forEach(u=>{out.push({v:u.c,key:'unit:'+u.c,label:u.n,indent:orgDepth(u),icon:u.t==='group'?'■':u.t==='line'?'▸':'·',n:cntExact(u.c),unit:u});
   if(u.t==='dept'){[...new Set(db.emps.filter(e=>e.deptCode===u.c&&e.section).map(e=>e.section))].sort((a,b)=>a.localeCompare(b,'th')).forEach(sn=>out.push({v:secKey(u.c,sn),key:'section:'+u.c+'|'+sn,label:sn,indent:orgDepth(u)+1,icon:'‣',n:db.emps.filter(e=>e.deptCode===u.c&&e.section===sn).length,sec:{d:u.c,n:sn}}))}});return out};
 const stepSort=(a,b)=>((a.ord||a.step_no)-(b.ord||b.step_no))||a.step_no-b.step_no;
 const VIEW_LV=[['scope','ตามที่มอบ'],['dept','ทั้งฝ่าย'],['line','ทั้งสายงาน'],['group','ทั้งกลุ่มงาน'],['all','ทั้งบริษัท']];
@@ -1190,7 +1193,7 @@ function rFlow(){
   $('#fvAll').onchange=e=>{FLOW_VIEW.all=e.target.checked;rFlow()};if($('#fvG'))$('#fvG').onchange=e=>{FLOW_VIEW.group=e.target.value;rFlow()};if($('#fvS'))$('#fvS').onchange=e=>{FLOW_VIEW.sec=e.target.checked;rFlow()};
   /* เลือกหน่วยงาน (ซ้ายมือ): กลุ่มงาน › สายงาน › ฝ่าย › แผนก ตามโครงสร้างจริง พร้อมจำนวนพนักงาน */
   if(sup){const PK=FLOW_VIEW.pk||(FLOW_VIEW.pk={group:[],line:[],dept:[],section:[],ex:false,open:''}),arHd=$('#arHd'),abox=$('#arBox'),MSF={};
-    const cnt=c=>db.emps.filter(e=>empInUnit(e,orgUnder(c))).length,pn=c=>(orgOf(c)||{}).n||'';
+    const cnt=cntExact,pn=c=>(orgOf(c)||{}).n||'';
     const PL={group:'กลุ่มงาน',line:'สายงาน / สำนัก',dept:'ฝ่าย',section:'แผนก'},KS=['group','line','dept','section'];
     const under=roots=>roots.length?new Set(roots.flatMap(r=>[...orgUnder(r)])):null;
     /* "ฝ่ายขึ้นตรงกลุ่มงาน (ไม่มีสายงาน)" = ฝ่ายที่อยู่ใต้กลุ่มงานโดยตรง — ทำให้นับพนักงานครบทั้งกลุ่มงาน */
