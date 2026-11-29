@@ -688,6 +688,30 @@ function orgFilterWire(box,after){
     if(b){const D=dashSt(),k=b.getAttribute('data-ms');D.open=D.open===k?'':k;box.querySelectorAll('.msp').forEach(p=>p.classList.add('hide'));if(D.open){const p=b.parentElement.querySelector('.msp');if(p)p.classList.remove('hide')}return}
     if(e.target.closest('[data-dreset]')){const F=dashSt().f;FK_ALL.forEach(([x])=>F[x]=null);dashSt().open='';after()}};
   if(!window.__msOn){window.__msOn=1;document.addEventListener('click',ev=>{if(ev.target.closest('.msel'))return;const D=dashSt();if(!D.open)return;D.open='';document.querySelectorAll('.msp').forEach(p=>p.classList.add('hide'))})}}
+/* ตาราง/ฮีตแมป 2 มิติ: Level × ฝ่าย (จำนวนคน / อายุตัวเฉลี่ย / อายุงานเฉลี่ย) + กราฟอายุเฉลี่ยแต่ละ Level */
+function dMatrixHtml(emps){
+  const D=dashSt(),mx=D.mx||'n',NA='(ไม่ระบุฝ่าย)',lvl=l=>l?'Level '+l:'ลูกจ้าง';
+  if(!emps.length)return '';
+  const ageOf=e=>yearsBetween(e.birth),tenOf=e=>yearsBetween(e.start),fk=e=>e.dept||NA;
+  const avg=(a,f)=>{const v=a.map(f).filter(x=>x!=null&&!isNaN(x)&&x>=0);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+  const val=a=>!a||!a.length?null:mx==='n'?a.length:avg(a,mx==='age'?ageOf:tenOf);
+  const fmt=v=>v==null?'':mx==='n'?String(v):v.toFixed(1);
+  const lv=[...new Set(emps.map(e=>e.level))].sort((a,b)=>b-a),dc=new Map();emps.forEach(e=>dc.set(fk(e),(dc.get(fk(e))||0)+1));
+  const all=[...dc.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'th')),cols=all.slice(0,30).map(x=>x[0]);
+  const cell=new Map();emps.forEach(e=>{const k=e.level+'|'+fk(e);(cell.get(k)||cell.set(k,[]).get(k)).push(e)});
+  const vals=[];lv.forEach(l=>cols.forEach(c=>{const v=val(cell.get(l+'|'+c));if(v!=null)vals.push(v)}));
+  const vmax=Math.max(...vals,1),vmin=Math.min(...vals,0),shade=v=>{if(v==null)return '';const t=mx==='n'?v/vmax:(vmax>vmin?(v-vmin)/(vmax-vmin):0);return `background:rgba(99,102,241,${(0.08+t*0.62).toFixed(2)});${t>0.6?'color:#fff;':''}`};
+  const th='position:sticky;top:0;background:#eef0ff;z-index:1;font-size:12px;min-width:86px;max-width:120px;white-space:normal;line-height:1.25;vertical-align:bottom;text-align:center';
+  const rowTot=l=>val(emps.filter(e=>e.level===l)),colTot=c=>val(emps.filter(e=>fk(e)===c));
+  const mxBtn=([k,t])=>`<button class="btn${mx===k?' pri':''} sm" data-dmx="${k}">${t}</button>`;
+  const ageRows=lv.map(l=>{const a=emps.filter(e=>e.level===l);return{l,n:a.length,age:avg(a,ageOf),ten:avg(a,tenOf)}}),amax=Math.max(...ageRows.map(r=>r.age||0),1),oa=avg(emps,ageOf),ot=avg(emps,tenOf);
+  return `<div class="card" style="margin-top:16px"><h2>ตาราง 2 มิติ: Level × ฝ่าย</h2>
+    <div class="row noprint" style="gap:8px;margin-bottom:8px">${[['n','จำนวนคน'],['age','อายุตัวเฉลี่ย (ปี)'],['ten','อายุงานเฉลี่ย (ปี)']].map(mxBtn).join('')}<span class="hint" style="align-self:center">${cols.length<all.length?`แสดง ${cols.length} ฝ่ายที่มีพนักงานมากสุด จาก ${all.length} ฝ่าย · `:''}สีเข้ม = ค่าสูง · เลื่อนดูทางขวาได้</span></div>
+    <div class="scroll" style="max-height:520px"><table style="min-width:${180+cols.length*90}px"><thead><tr><th style="${th};left:0;z-index:3;text-align:left;min-width:110px">Level</th>${cols.map(c=>`<th style="${th}" title="${esc(c)}">${esc(c)}<div class="hint" style="font-weight:400">${dc.get(c)} คน</div></th>`).join('')}<th style="${th};background:#f6f4ff">รวม</th></tr></thead>
+    <tbody>${lv.map(l=>`<tr><td style="position:sticky;left:0;background:#fff;font-weight:700;white-space:nowrap">${lvl(l)} <span class="hint">(${emps.filter(e=>e.level===l).length})</span></td>${cols.map(c=>{const v=val(cell.get(l+'|'+c));return `<td style="text-align:center;font-size:13px;${shade(v)}">${fmt(v)}</td>`}).join('')}<td style="text-align:center;font-weight:700;background:#f6f4ff">${fmt(rowTot(l))}</td></tr>`).join('')}
+    <tr style="font-weight:700;background:#f6f4ff"><td style="position:sticky;left:0;background:#f6f4ff">รวม</td>${cols.map(c=>`<td style="text-align:center">${fmt(colTot(c))}</td>`).join('')}<td style="text-align:center">${fmt(val(emps))}</td></tr></tbody></table></div></div>
+  <div class="card" style="margin-top:16px"><h2>อายุเฉลี่ยแต่ละ Level</h2><div class="hint" style="margin:-6px 0 8px">เฉลี่ยทั้งหมด: อายุตัว ${oa==null?'-':oa.toFixed(1)} ปี · อายุงาน ${ot==null?'-':ot.toFixed(1)} ปี</div>
+    ${ageRows.map(r=>`<div class="bar"><span class="n" style="min-width:110px">${lvl(r.l)}</span><i style="width:${(r.age||0)/amax*38}%"></i><span style="white-space:nowrap"><b>${r.age==null?'-':r.age.toFixed(1)}</b> ปี</span><span class="hint" style="white-space:nowrap">อายุงานเฉลี่ย ${r.ten==null?'-':r.ten.toFixed(1)} ปี · ${r.n} คน</span></div>`).join('')}</div>`}
 function rDash(){
   const el=$('#v-dash');if(!db.emps.length){el.innerHTML=needData();return}
   const D=dashSt(),F=D.f;
@@ -737,6 +761,7 @@ function rDash(){
     <div class="scroll"><table><thead><tr><th>${dimLbl}</th><th style="text-align:right">พนักงาน</th><th style="text-align:right">ผ่านเกณฑ์</th><th style="text-align:right">ถูกเสนอ</th><th>สัดส่วนสถานะ</th><th style="text-align:right">ร่าง</th><th style="text-align:right">รออนุมัติ</th><th style="text-align:right">ผ่าน</th><th style="text-align:right">ไม่ผ่าน</th><th style="text-align:right">Portfolio เฉลี่ย</th></tr></thead>
     <tbody>${rows.map(tr).join('')}<tr style="font-weight:700;background:#f6f4ff"><td>รวม</td><td style="text-align:right">${tot.n}</td><td style="text-align:right">${tot.p}</td><td style="text-align:right">${tot.m}</td><td></td><td style="text-align:right">${stc['ร่าง']}</td><td style="text-align:right">${stc['เสนอแล้ว']}</td><td style="text-align:right">${stc['ผ่านการพิจารณา']}</td><td style="text-align:right">${stc['ไม่ผ่านการพิจารณา']}</td><td style="text-align:right">${tot.pn?Math.round(tot.ps/tot.pn)+'%':'–'}</td></tr></tbody></table></div>
     <div class="hint" style="margin-top:8px">แถบสี: ${STATUS.map(s=>`<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${DSC[s]};margin:0 4px 0 10px"></span>${s}`).join('')}</div></div>
+  ${dMatrixHtml(emps)}
   <div class="grid g3" style="margin-top:16px">
     <div class="card"><h2>ประเภทการเสนอ</h2>${dBars([['ปรับตำแหน่งปกติ',norm],['กรณีพิเศษ',spec],['เสนอผลงาน (Portfolio)',pfOnly]])}</div>
     <div class="card"><h2>รออนุมัติอยู่ที่ขั้นไหน</h2>${dBars(Object.entries(wait).sort())}</div>
@@ -746,7 +771,7 @@ function rDash(){
   <div class="hint">เกณฑ์เบื้องต้นตอนนี้: เกรดเฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด ≥ ${db.cfg.minAvg} · ไม่มีเกรดต่ำกว่า ${db.cfg.minGrade} (B- = 2.7) · อายุงานในตำแหน่ง ≥ ${minPosY(db.cfg)} ปี (ทุกระดับ) — ปรับเกณฑ์อื่นได้ที่เมนู นำเข้า / ตั้งค่า</div>`;
   orgFilterWire($('#orgFD'),rDash);
   el.onchange=null;
-  el.onclick=e=>{const b=e.target.closest('[data-ddim]');if(!b)return;D.dim=b.getAttribute('data-ddim');rDash()};
+  el.onclick=e=>{const b=e.target.closest('[data-ddim],[data-dmx]');if(!b)return;if(b.hasAttribute('data-dmx'))D.mx=b.getAttribute('data-dmx');else D.dim=b.getAttribute('data-ddim');rDash()};
 }
 
 function filteredEmps(){
