@@ -1126,7 +1126,7 @@ let FLOW_VIEW={group:'',sec:false};
 /* รวมหน่วยงานจากข้อมูลพนักงานที่นำเข้าล่าสุดเข้ากับโครงสร้างในหน่วยความจำ (ชื่อตามพนักงานล่าสุด · เติมหน่วยที่ยังไม่มี) เพื่อให้ Flow ครบเสมอ */
 function orgOverlayFromEmps(){
   const by=new Map(ORG.map(u=>[u.c,u]));
-  const ens=(c,n,t,p)=>{if(!c)return;const x=by.get(c);if(x){if(n&&x.n!==n)x.n=n;if(!x.p&&p&&t!=='group')x.p=p;return}const u={c,n:n||c,t,p:t==='group'?'':(p||'')};ORG.push(u);by.set(c,u)};
+  const ens=(c,n,t,p)=>{if(!c)return;const x=by.get(c);if(x){if(n&&x.n!==n)x.n=n;if(p&&t!=='group'&&x.p!==p)x.p=p;return}const u={c,n:n||c,t,p:t==='group'?'':(p||'')};ORG.push(u);by.set(c,u)};
   db.emps.forEach(e=>{if(e.groupCode)ens(e.groupCode,e.group,'group','');if(e.lineCode)ens(e.lineCode,e.line,'line',e.groupCode);if(e.deptCode)ens(e.deptCode,e.dept,'dept',e.lineCode||e.groupCode)})}/* แถวหน่วยงานในตาราง Flow: แก้ไข (เปิดหน้าจัดการโครงสร้าง) / ลบแถว (เอาผู้อนุมัติของแถวออก และลบหน่วยงานถ้าไม่มีพนักงาน/หน่วยย่อย) */
 function flowUnitOf(x){
   const U=db.orgUnits;if(!Array.isArray(U)||!x)return null;
