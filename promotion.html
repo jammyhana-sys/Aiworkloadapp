@@ -1823,16 +1823,18 @@ async function ouCommit(newU,delIds){
   db.emps.forEach(e=>{const l=ouLeafOf(e,oldU);if(!l)return;const nl=M.get(l.id);if(!nl)return;const r=ouRow(e,nl,M);if(ouDiff(e,r))rows.push(r)});
   await ouSaveUnits(newU,delIds);db.orgUnits=newU;
   const n=await ouApplyRows(rows);OA.sc=await orgAfterChange();return n}
-async function ouSeed(){
-  const U=[...(db.orgUnits||[])],by=ouMap(U);
-  const add=(id,type,code,name,parent)=>{if(!by.has(id)){const u={id,type,code,name,parent};by.set(id,u);U.push(u)}return id};
+async function ouSeed(sync){
+  const U=(db.orgUnits||[]).map(u=>({...u})),by=ouMap(U),seen=new Set();let nAdd=0,nUpd=0;
+  const find=(type,code,name,parent)=>U.find(u=>u.type===type&&(type==='section'?(u.name===name&&u.parent===parent):code?u.code===code:(!u.code&&u.name===name)));
+  const add=(id,type,code,name,parent)=>{const ex=find(type,code,name,parent);
+    if(ex){if(sync&&type!=='section'&&!seen.has(ex.id)){if(ex.name!==name||(type!=='group'&&parent&&ex.parent!==parent)){ex.name=name;if(type!=='group'&&parent)ex.parent=parent;nUpd++}}seen.add(ex.id);return ex.id}
+    if(by.has(id))id+='~'+U.length;const u={id,type,code,name,parent};by.set(id,u);U.push(u);seen.add(id);nAdd++;return id};
   db.emps.forEach(e=>{let par='',dpar='';
     if(e.group||e.groupCode)par=add('g'+(e.groupCode||e.group),'group',e.groupCode||'',e.group||e.groupCode,'');
     if(e.line||e.lineCode)par=add('l'+(e.lineCode||e.line),'line',e.lineCode||'',e.line||e.lineCode,par);
     if(e.dept||e.deptCode){par=add('d'+(e.deptCode||e.dept),'dept',e.deptCode||'',e.dept||e.deptCode,par);dpar=par}
     if(e.section&&dpar)add('s'+(e.deptCode||e.dept)+'|'+e.section,'section','',e.section,dpar)});
-  await ouSaveUnits(U,[]);db.orgUnits=U;OA.sc=await orgAfterChange()}
-function ouTreeHtml(){
+  await ouSaveUnits(U,[]);db.orgUnits=U;OA.sc=await orgAfterChange();return{nAdd,nUpd}}function ouTreeHtml(){
   const U=db.orgUnits;
   if(U===undefined)return '<div class="hint">กำลังโหลด…</div>';
   if(U===null)return '<div class="hint" style="margin:14px 0">ยังไม่พบตารางฐานข้อมูล — ให้รัน <b>supabase_update_hub73.sql</b> ใน Supabase SQL Editor ก่อน แล้วรีเฟรชหน้านี้</div>';
@@ -1859,7 +1861,7 @@ function ouTreeHtml(){
     ${OA.edit===u.id?form(u,false):''}${OA.add===u.id?form(u,true):''}
     ${kids(u.id).map(k=>node(k,d+1)).join('')}</div>`;
   const roots=U.filter(u=>!u.parent||!M.has(u.parent)).sort(ouSort);
-  return `${mvBar}<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn pri sm" data-ou="add" data-id="ROOT">＋ เพิ่มกลุ่มงาน</button><button class="btn sm" data-ou="seed" title="เพิ่มหน่วยงานที่ยังไม่มีในฐานข้อมูล จากสังกัดของพนักงานที่นำเข้า (ไม่ลบหรือทับของเดิม)">⟳ สร้าง/เติมโครงสร้างจากข้อมูลพนักงาน</button><label class="btn sm" style="cursor:pointer;margin:0" title="นำเข้าไฟล์โครงสร้างองค์กรที่ดึงจากระบบ empeo (.json) — เทียบก่อนนำเข้า">⬇ นำเข้าโครงสร้างจาก empeo<input type="file" id="ouEF" accept=".json,application/json" hidden></label><label class="btn sm" style="cursor:pointer;margin:0" title="นำเข้ารายงานข้อมูลพนักงานจาก empeo (Employee Data Report .xlsx): เพิ่มพนักงานที่ยังไม่มี + ยึดสังกัดตามไฟล์">⬇ นำเข้าพนักงานจาก empeo (.xlsx)<input type="file" id="ouXF" accept=".xlsx,.xls" hidden></label><span class="hint" style="align-self:center">${U.length} หน่วยงาน</span></div>
+  return `${mvBar}<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn pri sm" data-ou="add" data-id="ROOT">＋ เพิ่มกลุ่มงาน</button><button class="btn sm" data-ou="seed" title="เพิ่มหน่วยงานที่ยังไม่มีในฐานข้อมูล จากสังกัดของพนักงานที่นำเข้า (ไม่ลบหรือทับของเดิม)">⟳ สร้าง/เติมโครงสร้างจากข้อมูลพนักงาน</button><button class="btn sm" data-ou="sync" title="ปรับชื่อและสังกัดของหน่วยงานในโครงสร้าง (และหน้า Flow) ให้ตรงกับสังกัดของพนักงานล่าสุด รวมทั้งเพิ่มหน่วยที่ยังไม่มี">⟳ ปรับโครงสร้างให้ตรงกับสังกัดพนักงานล่าสุด</button><label class="btn sm" style="cursor:pointer;margin:0" title="นำเข้าไฟล์โครงสร้างองค์กรที่ดึงจากระบบ empeo (.json) — เทียบก่อนนำเข้า">⬇ นำเข้าโครงสร้างจาก empeo<input type="file" id="ouEF" accept=".json,application/json" hidden></label><label class="btn sm" style="cursor:pointer;margin:0" title="นำเข้ารายงานข้อมูลพนักงานจาก empeo (Employee Data Report .xlsx): เพิ่มพนักงานที่ยังไม่มี + ยึดสังกัดตามไฟล์">⬇ นำเข้าพนักงานจาก empeo (.xlsx)<input type="file" id="ouXF" accept=".xlsx,.xls" hidden></label><span class="hint" style="align-self:center">${U.length} หน่วยงาน</span></div>
     ${OA.add==='ROOT'?form(null,true):''}${roots.length?roots.map(r=>node(r,0)).join(''):'<div class="hint" style="margin:14px 0">ยังไม่มีโครงสร้าง — กด "สร้าง/เติมโครงสร้างจากข้อมูลพนักงาน" เพื่อเริ่มต้นจากสังกัดที่นำเข้าไว้แล้ว</div>'}`}
 function ouEmpsHtml(){
   const U=db.orgUnits;if(U===null)return ouTreeHtml();if(!U.length)return '<div class="hint" style="margin:14px 0">ยังไม่มีโครงสร้างองค์กร — ไปแท็บ "โครงสร้างองค์กร" แล้วกดสร้างจากข้อมูลพนักงานก่อน</div>';
@@ -1902,6 +1904,7 @@ async function ouClick(ev){
     if(a==='add'){OA.add=id;OA.edit='';OA.msg='';return ouRender()}
     if(a==='cancel'){OA.edit=OA.add='';return ouRender()}
     if(a==='more'){OA.lim+=200;return ouRender()}
+    if(a==='sync'){if(!confirm('ปรับชื่อ/สังกัดของหน่วยงานในโครงสร้างให้ตรงกับสังกัดของพนักงานล่าสุด และเพิ่มหน่วยที่ยังไม่มี? (หน่วยที่ไม่มีพนักงานไม่ถูกลบ)'))return;b.disabled=true;const r=await ouSeed(true);ouMsg(`ปรับโครงสร้างแล้ว — เพิ่ม ${r.nAdd} หน่วย · ปรับชื่อ/สังกัด ${r.nUpd} หน่วย · ตอนนี้มี ${db.orgUnits.length} หน่วย${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''} (หน้า Flow อัปเดตตามแล้ว)`);render();return}
     if(a==='seed'){if(!confirm('เพิ่มหน่วยงานที่ยังไม่มีในฐานข้อมูล จากสังกัดของพนักงานที่นำเข้า? (ไม่ลบหรือทับของเดิม)'))return;b.disabled=true;await ouSeed();return ouMsg(`เติมโครงสร้างแล้ว — ตอนนี้มี ${db.orgUnits.length} หน่วยงาน`)}
     if(a==='del'){const u=M.get(id);if(!u)return;if(U.some(x=>x.parent===id))return ouMsg('ลบไม่ได้: ยังมีหน่วยงานย่อยอยู่ภายใต้ — ย้ายหรือลบหน่วยงานย่อยก่อน',1);
       const n=ouCounts(U)[id]||0;if(n)return ouMsg(`ลบไม่ได้: ยังมีพนักงาน ${n} คนสังกัดอยู่ — ย้ายพนักงานออกก่อน (แท็บ จัดสังกัดพนักงาน)`,1);
@@ -1999,9 +2002,9 @@ async function ouXeApply(){
   /* โหลดรายชื่อกลับจากฐานข้อมูลจริง เพื่อให้ทุกหน้าแสดงตรงกับที่บันทึกไว้ และตรวจว่าครบ */
   const q=await sb.from('promo_employees').select('data').range(0,9999);if(q.error)throw q.error;
   db.emps=orgNormAll((q.data||[]).map(x=>x.data));
-  if(Array.isArray(db.orgUnits))await ouSeed();
+  let sy=null;if(Array.isArray(db.orgUnits))sy=await ouSeed(true);
   const exp=before+R.add.length,bad=db.emps.length!==exp;
-  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — ในระบบตอนนี้ ${db.emps.length} คน (ก่อนนำเข้า ${before} + เพิ่มใหม่ ${ins} จาก ${R.add.length}) · ปรับสังกัด/ประเภท ${n} คน${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}${bad?` ⚠ คาดว่าควรได้ ${exp} คน — ตรวจว่ารัน supabase_update_hub74.sql แล้ว`:''}`,bad);render()}
+  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — ในระบบตอนนี้ ${db.emps.length} คน (ก่อนนำเข้า ${before} + เพิ่มใหม่ ${ins} จาก ${R.add.length}) · ปรับสังกัด/ประเภท ${n} คน${sy&&(sy.nAdd||sy.nUpd)?` · โครงสร้างองค์กร (Flow): เพิ่ม ${sy.nAdd} หน่วย ปรับชื่อ/สังกัด ${sy.nUpd} หน่วย`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}${bad?` ⚠ คาดว่าควรได้ ${exp} คน — ตรวจว่ารัน supabase_update_hub74.sql แล้ว`:''}`,bad);render()}
 function openOrgAdmin(){if(!FLOW.sup)return;OA.msg='';OA.edit=OA.add='';modal('');ouRender();if(db.orgUnits===undefined)ouLoad().then(ouRender)}
 const orgCardHtml=()=>FLOW.sup?`<div class="card"><h2>โครงสร้างองค์กรและสังกัดพนักงาน</h2><div class="hint" style="margin-bottom:10px">ฐานข้อมูลกลุ่มงาน › สายงาน › ฝ่าย › แผนก แก้ไข/ย้าย/เพิ่ม/ลบได้ และกำหนดสังกัดของพนักงานรายคนหรือเป็นกลุ่ม — การแก้ไขมีผลกับสิทธิ์เห็นข้อมูลของผู้อนุมัติ ตัวกรอง และรายงานทั้งหมด · นำเข้า Excel ใหม่แล้ว สังกัดที่แก้ไว้จะไม่ถูกทับ</div><button class="btn pri" id="orgAdm">🏢 จัดการโครงสร้างองค์กร / สังกัดพนักงาน</button> <span class="hint">${db.orgUnits===null?'ยังไม่ได้รัน supabase_update_hub73.sql':db.orgUnits?db.orgUnits.length+' หน่วยงานในฐานข้อมูล':''}</span></div>`:'';
 
