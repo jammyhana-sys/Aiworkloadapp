@@ -1958,16 +1958,20 @@ function ouXeHtml(){
   return `<div class="hint" style="margin:10px 0">เทียบไฟล์ <b>${esc(R.file)}</b> (${R.total} คน) กับฐานข้อมูลของระบบนี้ — ยึดสังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก) ตามไฟล์ empeo และเพิ่มพนักงานที่ยังไม่มีในระบบ · ข้อมูลอื่นของพนักงานที่มีอยู่แล้ว (เกรด ประวัติ การศึกษา ฯลฯ) ไม่ถูกแก้ไข</div>
     <div style="position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;display:flex;gap:8px"><button class="btn pri" data-ou="xeapply"${R.add.length||R.org.length?'':' disabled'}>นำเข้า (เพิ่มพนักงานใหม่ ${R.add.length} · ปรับสังกัด ${R.org.length})</button><button class="btn" data-ou="xecancel">ยกเลิก</button></div>
     <div class="grid g4" style="margin:8px 0"><div class="kpi"><span>ในไฟล์</span><b>${R.total}</b></div><div class="kpi"><span>พนักงานใหม่ (ยังไม่มีในระบบ)</span><b style="color:var(--ok)">${R.add.length}</b></div><div class="kpi"><span>สังกัด/ประเภทต่างจากระบบ → ปรับตามไฟล์</span><b style="color:#c2339a">${R.org.length}</b></div><div class="kpi"><span>สังกัดตรงกันแล้ว</span><b>${R.same}</b></div></div>
+    <div class="hint" style="margin:4px 0"><b>หลังนำเข้า จะมีพนักงานในระบบ ${db.emps.length+R.add.length} คน</b> (ในระบบตอนนี้ ${db.emps.length} + ใหม่ ${R.add.length}) · ในไฟล์ ${R.total} คน · อยู่ในระบบแต่ไม่อยู่ในไฟล์ ${R.miss.length} คน</div>
     ${Object.keys(R.types).length?`<div class="hint">พนักงานใหม่แยกตามประเภท: ${Object.entries(R.types).map(([k,v])=>`${esc(k)} ${v} คน`).join(' · ')}</div>`:''}
     ${R.add.length?`<h3 style="margin:14px 0 6px;font-size:16px">พนักงานใหม่ที่จะเพิ่ม <span class="hint">(${R.add.length})</span></h3><div class="scroll"><table><thead><tr>${th}รหัส</th>${th}ชื่อ-สกุล</th>${th}ประเภท</th>${th}ตำแหน่ง</th>${th}Level</th>${th}เริ่มงาน</th>${th}สังกัด</th></tr></thead><tbody>${R.add.slice(0,200).map(e=>`<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.empType)}${e.empStatus&&e.empStatus!=='บรรจุ'?` <span class="tag warn">${esc(e.empStatus)}</span>`:''}</td><td>${esc(e.pos)}</td><td>${e.level||'-'}</td><td>${esc(thDate(e.start))}</td><td style="font-size:12.5px">${orgLine(e,' › ')||'-'}</td></tr>`).join('')}</tbody></table></div>${R.add.length>200?'<div class="hint">แสดง 200 รายการแรก</div>':''}`:''}
     ${R.miss.length?`<h3 style="margin:14px 0 6px;font-size:16px">อยู่ในระบบนี้แต่ไม่พบในไฟล์ <span class="hint">(${R.miss.length} คน — ไม่แตะต้อง)</span></h3><div class="hint">${R.miss.map(e=>esc(e.id)).join(' · ')}</div>`:''}`}
 async function ouXeApply(){
-  const R=OA.xe;
-  for(let i=0;i<R.add.length;i+=100){const r=await sb.rpc('promo_emp_add_rows',{p_rows:R.add.slice(i,i+100)});if(r.error)throw r.error}
-  R.add.forEach(e=>{if(!empOf(e.id))db.emps.push(e)});
+  const R=OA.xe,before=db.emps.length;let ins=0;
+  for(let i=0;i<R.add.length;i+=100){const r=await sb.rpc('promo_emp_add_rows',{p_rows:R.add.slice(i,i+100)});if(r.error)throw r.error;ins+=+r.data||0}
   const n=await ouApplyRows(R.org);
+  /* โหลดรายชื่อกลับจากฐานข้อมูลจริง เพื่อให้ทุกหน้าแสดงตรงกับที่บันทึกไว้ และตรวจว่าครบ */
+  const q=await sb.from('promo_employees').select('data').range(0,9999);if(q.error)throw q.error;
+  db.emps=orgNormAll((q.data||[]).map(x=>x.data));
   if(Array.isArray(db.orgUnits))await ouSeed();
-  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — เพิ่มพนักงานใหม่ ${R.add.length} คน · ปรับสังกัด ${n} คน${Array.isArray(db.orgUnits)?' · เติมหน่วยงานใหม่ในโครงสร้างแล้ว':''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}`);render()}
+  const exp=before+R.add.length,bad=db.emps.length!==exp;
+  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — ในระบบตอนนี้ ${db.emps.length} คน (ก่อนนำเข้า ${before} + เพิ่มใหม่ ${ins} จาก ${R.add.length}) · ปรับสังกัด/ประเภท ${n} คน${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}${bad?` ⚠ คาดว่าควรได้ ${exp} คน — ตรวจว่ารัน supabase_update_hub74.sql แล้ว`:''}`,bad);render()}
 function openOrgAdmin(){if(!FLOW.sup)return;OA.msg='';OA.edit=OA.add='';modal('');ouRender();if(db.orgUnits===undefined)ouLoad().then(ouRender)}
 const orgCardHtml=()=>FLOW.sup?`<div class="card"><h2>โครงสร้างองค์กรและสังกัดพนักงาน</h2><div class="hint" style="margin-bottom:10px">ฐานข้อมูลกลุ่มงาน › สายงาน › ฝ่าย › แผนก แก้ไข/ย้าย/เพิ่ม/ลบได้ และกำหนดสังกัดของพนักงานรายคนหรือเป็นกลุ่ม — การแก้ไขมีผลกับสิทธิ์เห็นข้อมูลของผู้อนุมัติ ตัวกรอง และรายงานทั้งหมด · นำเข้า Excel ใหม่แล้ว สังกัดที่แก้ไว้จะไม่ถูกทับ</div><button class="btn pri" id="orgAdm">🏢 จัดการโครงสร้างองค์กร / สังกัดพนักงาน</button> <span class="hint">${db.orgUnits===null?'ยังไม่ได้รัน supabase_update_hub73.sql':db.orgUnits?db.orgUnits.length+' หน่วยงานในฐานข้อมูล':''}</span></div>`:'';
 
