@@ -10,9 +10,9 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans Thai","Sarabun",system-ui,-apple-system,"Segoe UI",sans-serif}
 header{background:linear-gradient(135deg,#e6416b,#c2339a 55%,#7c5cf0);color:#fff;padding:18px 20px 0;position:relative;overflow:hidden}
 header>*:not(.hdr-art){position:relative;z-index:1}
-.hdr-art{position:absolute;left:400px;top:4px;height:104px;width:calc(100% - 740px);max-width:1140px;pointer-events:none;z-index:0}
+.hdr-art{position:absolute;left:0;top:0;width:100%;height:112px;pointer-events:none;z-index:0;opacity:.9}
 .hdr-art *{vector-effect:non-scaling-stroke}
-@media(max-width:1150px){.hdr-art{display:none}}
+@media(max-width:700px){.hdr-art{opacity:.5}}
 header h1{margin:0;font-size:20px;display:flex;gap:10px;align-items:center}
 header .sub{opacity:.85;font-size:13px;margin:2px 0 12px}
 nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
@@ -70,53 +70,41 @@ tr:hover td{background:#fafbff}
 </head>
 <body>
 <header>
-<svg class="hdr-art" viewBox="0 0 1140 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+<svg class="hdr-art" viewBox="0 0 1900 112" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
 <defs><path id="hdrCloud" d="M4,0 C-6,0 -7,-11 3,-12 C2,-21 14,-25 20,-18 C24,-27 40,-25 41,-15 C52,-16 54,0 44,0 Z"/></defs>
-<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="1110 0" dur="150s" begin="-20s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(120 40) scale(1.25)"/></g>
-<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="870 0" dur="190s" begin="-90s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(360 24) scale(1.0)"/></g>
-<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="590 0" dur="170s" begin="-60s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(640 44) scale(1.5)"/></g>
-<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="330 0" dur="210s" begin="-150s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(900 20) scale(1.1)"/></g>
-<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="170 0" dur="130s" begin="-40s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(1060 42) scale(0.9)"/></g>
-<g opacity=".78"><animateTransform attributeName="transform" type="translate" from="-90 0" to="710 0" dur="230s" begin="-110s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(520 18) scale(0.8)"/></g>
-<path opacity=".36" d="M0,74 Q60,62 90.0,54.0 Q120,46 155.0,56.0 Q190,66 220.0,59.0 Q250,52 285.0,42.0 Q320,32 355.0,47.0 Q390,62 425.0,55.0 Q460,48 500.0,38.0 Q540,28 580.0,44.0 Q620,60 660.0,50.0 Q700,40 745.0,31.0 Q790,22 830.0,40.0 Q870,58 910.0,48.0 Q950,38 990.0,46.0 Q1030,54 1060.0,44.0 Q1090,34 1115.0,42.0 T1140,50"/>
-<path opacity=".62" d="M0,84 Q120,76 180.0,78.0 Q240,80 310.0,76.0 Q380,72 450.0,75.0 Q520,78 580.0,74.0 Q640,70 700.0,73.0 Q760,76 820.0,72.0 Q880,68 940.0,71.0 Q1000,74 1070.0,72.0 T1140,70"/>
-<path opacity=".9" d="M0,102 Q200,96 290.0,93.0 Q380,90 460.0,92.0 Q540,94 620.0,90.0 Q700,86 790.0,89.0 Q880,92 960.0,88.0 Q1040,84 1090.0,86.0 T1140,88"/>
-<g opacity="0.85">
-<path d="M558.9,76.8 L559.6,49.4 M561.1,76.8 L560.4,49.4"/>
-<g transform="translate(560 49.4)"><g><animateTransform attributeName="transform" type="rotate" from="80" to="440" dur="8.6s" repeatCount="indefinite"/><path d="M0,0 L0,-12.1 M0,0 L10.5,6.0 M0,0 L-10.5,6.0"/></g><circle r="1.1" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="0.85">
-<path d="M648.8,72.0 L649.6,41.9 M651.2,72.0 L650.4,41.9"/>
-<g transform="translate(650 41.9)"><g><animateTransform attributeName="transform" type="rotate" from="50" to="410" dur="7.8s" repeatCount="indefinite"/><path d="M0,0 L0,-13.3 M0,0 L11.5,6.6 M0,0 L-11.5,6.6"/></g><circle r="1.2" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="0.85">
-<path d="M743.7,76.8 L744.6,44.0 M746.3,76.8 L745.4,44.0"/>
-<g transform="translate(745 44.0)"><g><animateTransform attributeName="transform" type="rotate" from="25" to="385" dur="8.2s" repeatCount="indefinite"/><path d="M0,0 L0,-14.4 M0,0 L12.5,7.2 M0,0 L-12.5,7.2"/></g><circle r="1.3" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="0.85">
-<path d="M833.5,72.5 L834.5,35.4 M836.5,72.5 L835.5,35.4"/>
-<g transform="translate(835 35.4)"><g><animateTransform attributeName="transform" type="rotate" from="115" to="475" dur="7.0s" repeatCount="indefinite"/><path d="M0,0 L0,-16.4 M0,0 L14.2,8.2 M0,0 L-14.2,8.2"/></g><circle r="1.5" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="0.85">
-<path d="M928.3,72.0 L929.4,31.3 M931.7,72.0 L930.6,31.3"/>
-<g transform="translate(930 31.3)"><g><animateTransform attributeName="transform" type="rotate" from="90" to="450" dur="6.4s" repeatCount="indefinite"/><path d="M0,0 L0,-17.9 M0,0 L15.5,9.0 M0,0 L-15.5,9.0"/></g><circle r="1.7" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="0.85">
-<path d="M299.0,78.1 L299.7,53.8 M301.0,78.1 L300.3,53.8"/>
-<g transform="translate(300 53.8)"><g><animateTransform attributeName="transform" type="rotate" from="60" to="420" dur="9.0s" repeatCount="indefinite"/><path d="M0,0 L0,-10.7 M0,0 L9.3,5.4 M0,0 L-9.3,5.4"/></g><circle r="1.0" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="0.85">
-<path d="M429.0,75.6 L429.7,50.0 M431.0,75.6 L430.3,50.0"/>
-<g transform="translate(430 50.0)"><g><animateTransform attributeName="transform" type="rotate" from="70" to="430" dur="8.0s" repeatCount="indefinite"/><path d="M0,0 L0,-11.3 M0,0 L9.8,5.7 M0,0 L-9.8,5.7"/></g><circle r="1.0" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="1">
-<path d="M1008.0,87.0 L1009.3,37.5 M1012.0,87.0 L1010.7,37.5"/>
-<g transform="translate(1010 37.5)"><g><animateTransform attributeName="transform" type="rotate" from="50" to="410" dur="5.8s" repeatCount="indefinite"/><path d="M0,0 L0,-21.8 M0,0 L18.9,10.9 M0,0 L-18.9,10.9"/></g><circle r="2.0" fill="#fff" stroke="none"/></g>
-</g>
-<g opacity="1">
-<path d="M1088.3,87.5 L1089.4,45.5 M1091.7,87.5 L1090.6,45.5"/>
-<g transform="translate(1090 45.5)"><g><animateTransform attributeName="transform" type="rotate" from="10" to="370" dur="6.6s" repeatCount="indefinite"/><path d="M0,0 L0,-18.5 M0,0 L16.0,9.3 M0,0 L-16.0,9.3"/></g><circle r="1.7" fill="#fff" stroke="none"/></g>
-</g>
+<path opacity=".8" d="M0,108 H1900"/><path opacity=".55" d="M700,106 C900,92 1100,96 1300,104 S1650,94 1900,100"/>
+<g><circle cx="1000" cy="36" r="14"/><path d="M978.3,32.2 L970.5,30.8 M980.9,25.0 L974.0,21.0 M985.9,19.1 L980.7,13.0 M992.5,15.3 L989.7,7.8 M1000.0,14.0 L1000.0,6.0 M1007.5,15.3 L1010.3,7.8 M1014.1,19.1 L1019.3,13.0 M1019.1,25.0 L1026.0,21.0 M1021.7,32.2 L1029.5,30.8 "><animate attributeName="opacity" values="1;.35;1" dur="3.5s" repeatCount="indefinite"/></path></g>
+<g opacity=".95"><animateTransform attributeName="transform" type="translate" values="0 0;80 0;0 0" dur="44s" begin="0s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(930 50) scale(1.5)"/></g>
+<g opacity=".95"><animateTransform attributeName="transform" type="translate" values="0 0;90 0;0 0" dur="52s" begin="-20s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(1200 34) scale(1.5)"/></g>
+<g opacity=".95"><animateTransform attributeName="transform" type="translate" values="0 0;80 0;0 0" dur="46s" begin="-14s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(1480 56) scale(1.3)"/></g>
+<g opacity=".95"><animateTransform attributeName="transform" type="translate" values="0 0;60 0;0 0" dur="38s" begin="-8s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(1330 26) scale(1.0)"/></g>
+<g opacity=".95"><animateTransform attributeName="transform" type="translate" values="0 0;50 0;0 0" dur="32s" begin="-10s" repeatCount="indefinite"/><use href="#hdrCloud" transform="translate(1080 76) scale(0.9)"/></g>
+<path d="M795.8,108 L799.5,87.8 L799.7,84.0 M804.2,108 L800.5,87.8 L800.3,84.0 M795.8,108.0 L803.4,104.0 M804.2,108.0 L796.6,104.0 M796.6,104.0 H803.4 M796.6,104.0 L802.7,99.9 M803.4,104.0 L797.3,99.9 M797.3,99.9 H802.7 M797.3,99.9 L802.0,95.9 M802.7,99.9 L798.0,95.9 M798.0,95.9 H802.0 M798.0,95.9 L801.3,91.9 M802.0,95.9 L798.7,91.9 M798.7,91.9 H801.3 M798.7,91.9 L800.5,87.8 M801.3,91.9 L799.5,87.8 M799.5,87.8 H800.5 M794.8,85.4 H805.2 M794.8,85.4 v1.2 M805.2,85.4 v1.2 M800.0,85.4 L799.5,88.2 M800.0,85.4 L800.5,88.2 M793.7,89.2 H806.3 M793.7,89.2 v1.2 M806.3,89.2 v1.2 M800.0,89.2 L799.5,92.0 M800.0,89.2 L800.5,92.0 M792.7,93.0 H807.3 M792.7,93.0 v1.2 M807.3,93.0 v1.2 M800.0,93.0 L799.5,95.8 M800.0,93.0 L800.5,95.8 M800.0,84.0 V82.8"/>
+<path d="M924.1,108 L929.3,79.4 L929.6,74.0 M935.9,108 L930.7,79.4 L930.4,74.0 M924.1,108.0 L934.9,102.3 M935.9,108.0 L925.1,102.3 M925.1,102.3 H934.9 M925.1,102.3 L933.8,96.6 M934.9,102.3 L926.2,96.6 M926.2,96.6 H933.8 M926.2,96.6 L932.8,90.9 M933.8,96.6 L927.2,90.9 M927.2,90.9 H932.8 M927.2,90.9 L931.8,85.1 M932.8,90.9 L928.2,85.1 M928.2,85.1 H931.8 M928.2,85.1 L930.7,79.4 M931.8,85.1 L929.3,79.4 M929.3,79.4 H930.7 M922.6,76.0 H937.4 M922.6,76.0 v1.7 M937.4,76.0 v1.7 M930.0,76.0 L929.3,79.9 M930.0,76.0 L930.7,79.9 M921.1,81.4 H938.9 M921.1,81.4 v1.7 M938.9,81.4 v1.7 M930.0,81.4 L929.3,85.3 M930.0,81.4 L930.7,85.3 M919.7,86.8 H940.3 M919.7,86.8 v1.7 M940.3,86.8 v1.7 M930.0,86.8 L929.3,90.8 M930.0,86.8 L930.7,90.8 M930.0,74.0 V72.3"/>
+<path d="M1071.7,108 L1079.0,67.7 L1079.5,60.0 M1088.3,108 L1081.0,67.7 L1080.5,60.0 M1071.7,108.0 L1086.9,99.9 M1088.3,108.0 L1073.1,99.9 M1073.1,99.9 H1086.9 M1073.1,99.9 L1085.4,91.9 M1086.9,99.9 L1074.6,91.9 M1074.6,91.9 H1085.4 M1074.6,91.9 L1084.0,83.8 M1085.4,91.9 L1076.0,83.8 M1076.0,83.8 H1084.0 M1076.0,83.8 L1082.5,75.7 M1084.0,83.8 L1077.5,75.7 M1077.5,75.7 H1082.5 M1077.5,75.7 L1081.0,67.7 M1082.5,75.7 L1079.0,67.7 M1079.0,67.7 H1081.0 M1069.6,62.8 H1090.4 M1069.6,62.8 v2.4 M1090.4,62.8 v2.4 M1080.0,62.8 L1079.0,68.3 M1080.0,62.8 L1081.0,68.3 M1067.5,70.4 H1092.5 M1067.5,70.4 v2.4 M1092.5,70.4 v2.4 M1080.0,70.4 L1079.0,76.0 M1080.0,70.4 L1081.0,76.0 M1065.4,78.1 H1094.6 M1065.4,78.1 v2.4 M1094.6,78.1 v2.4 M1080.0,78.1 L1079.0,83.7 M1080.0,78.1 L1081.0,83.7 M1080.0,60.0 V57.6"/>
+<path d="M1228.9,108 L1238.6,54.2 L1239.3,44.0 M1251.1,108 L1241.4,54.2 L1240.7,44.0 M1228.9,108.0 L1249.2,97.2 M1251.1,108.0 L1230.8,97.2 M1230.8,97.2 H1249.2 M1230.8,97.2 L1247.2,86.5 M1249.2,97.2 L1232.8,86.5 M1232.8,86.5 H1247.2 M1232.8,86.5 L1245.3,75.7 M1247.2,86.5 L1234.7,75.7 M1234.7,75.7 H1245.3 M1234.7,75.7 L1243.3,65.0 M1245.3,75.7 L1236.7,65.0 M1236.7,65.0 H1243.3 M1236.7,65.0 L1241.4,54.2 M1243.3,65.0 L1238.6,54.2 M1238.6,54.2 H1241.4 M1226.1,47.7 H1253.9 M1226.1,47.7 v3.2 M1253.9,47.7 v3.2 M1240.0,47.7 L1238.6,55.1 M1240.0,47.7 L1241.4,55.1 M1223.3,57.9 H1256.7 M1223.3,57.9 v3.2 M1256.7,57.9 v3.2 M1240.0,57.9 L1238.6,65.3 M1240.0,57.9 L1241.4,65.3 M1220.5,68.1 H1259.5 M1220.5,68.1 v3.2 M1259.5,68.1 v3.2 M1240.0,68.1 L1238.6,75.5 M1240.0,68.1 L1241.4,75.5 M1240.0,44.0 V40.8"/>
+<path d="M1405.7,108 L1418.2,39.1 L1419.1,26.0 M1434.3,108 L1421.8,39.1 L1420.9,26.0 M1405.7,108.0 L1431.8,94.2 M1434.3,108.0 L1408.2,94.2 M1408.2,94.2 H1431.8 M1408.2,94.2 L1429.3,80.4 M1431.8,94.2 L1410.7,80.4 M1410.7,80.4 H1429.3 M1410.7,80.4 L1426.8,66.6 M1429.3,80.4 L1413.2,66.6 M1413.2,66.6 H1426.8 M1413.2,66.6 L1424.3,52.9 M1426.8,66.6 L1415.7,52.9 M1415.7,52.9 H1424.3 M1415.7,52.9 L1421.8,39.1 M1424.3,52.9 L1418.2,39.1 M1418.2,39.1 H1421.8 M1402.2,30.8 H1437.8 M1402.2,30.8 v4.2 M1437.8,30.8 v4.2 M1420.0,30.8 L1418.2,40.3 M1420.0,30.8 L1421.8,40.3 M1398.6,43.8 H1441.4 M1398.6,43.8 v4.2 M1441.4,43.8 v4.2 M1420.0,43.8 L1418.2,53.3 M1420.0,43.8 L1421.8,53.3 M1395.0,56.9 H1445.0 M1395.0,56.9 v4.2 M1445.0,56.9 v4.2 M1420.0,56.9 L1418.2,66.4 M1420.0,56.9 L1421.8,66.4 M1420.0,26.0 V21.8"/>
+<path d="M1602.3,108 L1617.8,22.3 L1618.9,6.0 M1637.7,108 L1622.2,22.3 L1621.1,6.0 M1602.3,108.0 L1634.6,90.9 M1637.7,108.0 L1605.4,90.9 M1605.4,90.9 H1634.6 M1605.4,90.9 L1631.5,73.7 M1634.6,90.9 L1608.5,73.7 M1608.5,73.7 H1631.5 M1608.5,73.7 L1628.4,56.6 M1631.5,73.7 L1611.6,56.6 M1611.6,56.6 H1628.4 M1611.6,56.6 L1625.3,39.4 M1628.4,56.6 L1614.7,39.4 M1614.7,39.4 H1625.3 M1614.7,39.4 L1622.2,22.3 M1625.3,39.4 L1617.8,22.3 M1617.8,22.3 H1622.2 M1597.8,11.9 H1642.2 M1597.8,11.9 v5.2 M1642.2,11.9 v5.2 M1620.0,11.9 L1617.8,23.7 M1620.0,11.9 L1622.2,23.7 M1593.4,28.2 H1646.6 M1593.4,28.2 v5.2 M1646.6,28.2 v5.2 M1620.0,28.2 L1617.8,40.0 M1620.0,28.2 L1622.2,40.0 M1589.0,44.4 H1651.0 M1589.0,44.4 v5.2 M1651.0,44.4 v5.2 M1620.0,44.4 L1617.8,56.3 M1620.0,44.4 L1622.2,56.3 M1620.0,6.0 V0.8"/>
+<path opacity=".9" d="M805.2,86.6 Q863.9,90.4 922.6,77.7"/>
+<path opacity=".9" d="M806.3,90.4 Q863.7,94.8 921.1,83.1"/>
+<path opacity=".9" d="M807.3,94.3 Q863.5,99.3 919.7,88.5"/>
+<path opacity=".9" d="M937.4,77.7 Q1003.5,80.7 1069.6,65.2"/>
+<path opacity=".9" d="M938.9,83.1 Q1003.2,87.0 1067.5,72.9"/>
+<path opacity=".9" d="M940.3,88.5 Q1002.9,93.3 1065.4,80.5"/>
+<path opacity=".9" d="M1090.4,65.2 Q1158.3,67.6 1226.1,51.0"/>
+<path opacity=".9" d="M1092.5,72.9 Q1157.9,76.2 1223.3,61.2"/>
+<path opacity=".9" d="M1094.6,80.5 Q1157.6,84.8 1220.5,71.4"/>
+<path opacity=".9" d="M1253.9,51.0 Q1328.0,53.3 1402.2,34.9"/>
+<path opacity=".9" d="M1256.7,61.2 Q1327.7,64.5 1398.6,48.0"/>
+<path opacity=".9" d="M1259.5,71.4 Q1327.3,75.7 1395.0,61.1"/>
+<path opacity=".9" d="M1437.8,34.9 Q1517.8,37.2 1597.8,17.1"/>
+<path opacity=".9" d="M1441.4,48.0 Q1517.4,51.3 1593.4,33.3"/>
+<path opacity=".9" d="M1445.0,61.1 Q1517.0,65.4 1589.0,49.6"/>
+<g opacity=".95" transform="translate(0 22) scale(1.3)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="22s" begin="0s" repeatCount="indefinite"/><path stroke-width="1.23" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
+<g opacity=".95" transform="translate(0 48) scale(1.0)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="28s" begin="-9s" repeatCount="indefinite"/><path stroke-width="1.60" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
+<g opacity=".95" transform="translate(0 14) scale(0.9)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="34s" begin="-18s" repeatCount="indefinite"/><path stroke-width="1.78" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
+<g opacity=".95" transform="translate(0 36) scale(1.1)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="26s" begin="-5s" repeatCount="indefinite"/><path stroke-width="1.45" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
+<g opacity=".95" transform="translate(0 58) scale(1.0)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="30s" begin="-14s" repeatCount="indefinite"/><path stroke-width="1.60" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
 </svg>
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><a href="./" style="color:#fff;opacity:.85;font-size:13px;text-decoration:none">‹ กลับหน้าหลัก Dynamic Work Sync</a><span style="font-size:13px"><a href="#" id="bell" title="Inbox ผู้อนุมัติ — รายการที่รออนุมัติของคุณ" style="position:relative;color:#fff;text-decoration:none;font-size:18px;margin-right:14px">🔔<span id="bellN" class="hide" style="position:absolute;top:-7px;right:-11px;background:#ef4444;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4"></span></a><span id="meTxt" style="opacity:.9"></span> <a href="#" id="lgOut" style="color:#fff;font-weight:700;margin-left:10px;text-decoration:underline">ออกจากระบบ</a></span></div>
   <h1>🚀 Promotion <span style="font-weight:400;opacity:.9">· เสนอชื่อปรับตำแหน่ง</span></h1>
