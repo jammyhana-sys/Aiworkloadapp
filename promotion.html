@@ -651,10 +651,10 @@ function orgFilterInner(){
   const F=dashSt().f;
   const inF=(e,upto)=>{for(const[k]of D_KEYS){if(k===upto)break;if(F[k]&&e[k]!==F[k])return false}return true};
   const opts=k=>[...new Set(db.emps.filter(e=>inF(e,k)&&e[k]).map(e=>e[k]))].sort((a,b)=>a.localeCompare(b,'th'));
-  const filt=D_KEYS.some(([k])=>F[k])||!!F.pay||!!F.etype,cnt=db.emps.filter(orgScope).length;
+  F.pay='';const filt=D_KEYS.some(([k])=>F[k])||!!F.etype,cnt=db.emps.filter(orgScope).length;
   const etOpt=`<div style="flex:0;min-width:150px"><label>ประเภทพนักงาน</label><select data-df="etype"><option value="">ทั้งหมด</option>${ET_T.map(o=>`<option${F.etype===o?' selected':''} value="${o}">${o}</option>`).join('')}<option${F.etype==='-'?' selected':''} value="-">(ไม่ระบุ)</option></select></div>`;
   const payOpt=`<div style="flex:0;min-width:140px"><label>ประเภทการจ้าง</label><select data-df="pay"><option value="">ทั้งหมด</option>${PAY_T.map(o=>`<option${F.pay===o?' selected':''} value="${o}">${o}</option>`).join('')}<option${F.pay==='-'?' selected':''} value="-">(ไม่ระบุ)</option></select></div>`;
-  return `<div class="row" style="align-items:flex-end">${D_KEYS.map(([k,l])=>`<div style="flex:1;min-width:150px"><label>${l}</label><select data-df="${k}"><option value="">ทั้งหมด</option>${opts(k).map(o=>`<option${F[k]===o?' selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`).join('')}${etOpt}${payOpt}<div style="flex:0"><button class="btn sm" data-dreset="1"${filt?'':' disabled'}>ล้างตัวกรอง</button></div></div>
+  return `<div class="row" style="align-items:flex-end">${D_KEYS.map(([k,l])=>`<div style="flex:1;min-width:150px"><label>${l}</label><select data-df="${k}"><option value="">ทั้งหมด</option>${opts(k).map(o=>`<option${F[k]===o?' selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`).join('')}${etOpt}<div style="flex:0"><button class="btn sm" data-dreset="1"${filt?'':' disabled'}>ล้างตัวกรอง</button></div></div>
     ${filt?`<div class="hint" style="margin-top:8px">กำลังแสดงเฉพาะ: ${D_KEYS.filter(([k])=>F[k]).map(([k,l])=>`${l} ${esc(F[k])}`).join(' › ')}${F.etype?` · ประเภทพนักงาน ${F.etype==='-'?'(ไม่ระบุ)':F.etype}`:''}${F.pay?` · ประเภทการจ้าง ${F.pay==='-'?'(ไม่ระบุ)':F.pay}`:''} · ${cnt} คน</div>`:''}`}
 function orgFilterWire(box,after){
   box.onchange=e=>{const s=e.target.closest('[data-df]');if(!s)return;const F=dashSt().f,k=s.getAttribute('data-df');F[k]=s.value;let a=false;D_KEYS.forEach(([x])=>{if(a)F[x]='';if(x===k)a=true});after()};
