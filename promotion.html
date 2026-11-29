@@ -2025,12 +2025,13 @@ async function ouXeRead(file){
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
   if(!rows.length||!('รหัส' in rows[0])||!('กลุ่มงาน' in rows[0])||!('วันเริ่มทำงาน' in rows[0]))throw new Error('ไฟล์ไม่ใช่ Employee Data Report จาก empeo (ไม่พบคอลัมน์ รหัส / กลุ่มงาน / วันเริ่มทำงาน)');
   rows.forEach(r=>{const gc=xeCode(r['รหัสกลุ่มงาน']),gn=String(r['กลุ่มงาน']||'').trim();if(gc)GROUPS.c.add(gc);if(gn)GROUPS.n.add(gn)});
-  const S=v=>String(v==null?'':v).trim(),have=new Map(db.emps.map(e=>[e.id,e])),R={file:file.name,total:0,add:[],org:[],fix:[],same:0,miss:[],types:{}};const seen=new Set();
+  const S=v=>String(v==null?'':v).trim(),have=new Map(db.emps.map(e=>[e.id,e])),R={file:file.name,total:0,add:[],org:[],nameN:0,same:0,miss:[],types:{}};const seen=new Set();
   rows.forEach(r=>{const id=S(r['รหัส']);if(!id||seen.has(id))return;seen.add(id);R.total++;
     const o=normOrg({id,group:S(r['กลุ่มงาน']),groupCode:xeCode(r['รหัสกลุ่มงาน']),line:S(r['สายงาน']),lineCode:xeLine(r['รหัสสายงาน'],r['รหัสกลุ่มงาน']),dept:S(r['ฝ่าย']),deptCode:xeCode(r['รหัสฝ่าย']),section:S(r['แผนก'])}),e0=have.get(id);o.payType=payNorm(S(r['ประเภทการจ้างงาน']));o.empType=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'');
     const pre=S(r['คำนำหน้า']),fn=S(r['ชื่อ']),ln=S(r['นามสกุล']),first2=(pre&&!fn.startsWith(pre)?pre:'')+fn,nm=(first2+' '+ln).trim();
-    if(e0&&e0.src==='empeo'&&(e0.name!==nm||(e0.nick||'')!==S(r['ชื่อเล่น'])))R.fix.push({id,name:nm,first:first2,last:ln,nick:S(r['ชื่อเล่น'])});
-    if(e0){if(ouDiff(e0,o)||(o.payType||'')!==(e0.payType||'')||(o.empType&&o.empType!==(e0.empType||'')))R.org.push(o);else R.same++;return}
+    const nameChg=!!e0&&(e0.name!==nm||(!(e0.last||'')&&!!ln));
+    if(e0){const chg=ouDiff(e0,o)||(o.payType||'')!==(e0.payType||'')||(o.empType&&o.empType!==(e0.empType||''));
+      if(chg||nameChg){const row={...o};if(nameChg){row.name=nm;row.first=first2;row.last=ln;if(S(r['ชื่อเล่น']))row.nick=S(r['ชื่อเล่น']);R.nameN++}R.org.push(row)}else R.same++;return}
     const lm=/Level\s*(\d+)/i.exec(S(r['ระดับ'])),first=first2,last=ln,typ=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'')||'-';
     R.types[typ]=(R.types[typ]||0)+1;
     R.add.push({...o,id,src:'empeo',sex:S(r['เพศ']),name:nm,first,last,nick:S(r['ชื่อเล่น']),pos:S(r['ชื่อตำแหน่ง']),level:lm?+lm[1]:0,payType:o.payType,empType:typ,empStatus:S(r['สถานะ']),company:S(r['บริษัท']),
@@ -2039,22 +2040,22 @@ async function ouXeRead(file){
 function ouXeHtml(){
   const R=OA.xe,th='<th style="text-align:left">';
   return `<div class="hint" style="margin:10px 0">เทียบไฟล์ <b>${esc(R.file)}</b> (${R.total} คน) กับฐานข้อมูลของระบบนี้ — ยึดสังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก) ตามไฟล์ empeo และเพิ่มพนักงานที่ยังไม่มีในระบบ · ข้อมูลอื่นของพนักงานที่มีอยู่แล้ว (เกรด ประวัติ การศึกษา ฯลฯ) ไม่ถูกแก้ไข</div>
-    <div style="position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;display:flex;gap:8px"><button class="btn pri" data-ou="xeapply"${R.add.length||R.org.length||R.fix.length?'':' disabled'}>นำเข้า (เพิ่มพนักงานใหม่ ${R.add.length} · ปรับสังกัด ${R.org.length}${R.fix.length?` · แก้ชื่อ ${R.fix.length}`:''})</button><button class="btn" data-ou="xecancel">ยกเลิก</button></div>
-    <div class="grid g4" style="margin:8px 0"><div class="kpi"><span>ในไฟล์</span><b>${R.total}</b></div><div class="kpi"><span>พนักงานใหม่ (ยังไม่มีในระบบ)</span><b style="color:var(--ok)">${R.add.length}</b></div><div class="kpi"><span>สังกัด/ประเภทต่างจากระบบ → ปรับตามไฟล์</span><b style="color:#c2339a">${R.org.length}</b></div><div class="kpi"><span>สังกัดตรงกันแล้ว</span><b>${R.same}</b></div></div>
+    <div style="position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;display:flex;gap:8px"><button class="btn pri" data-ou="xeapply"${R.add.length||R.org.length?'':' disabled'}>นำเข้า (เพิ่มพนักงานใหม่ ${R.add.length} · ปรับสังกัด/ชื่อ ${R.org.length}${R.nameN?` · แก้ชื่อ-นามสกุล ${R.nameN} คน`:''})</button><button class="btn" data-ou="xecancel">ยกเลิก</button></div>
+    <div class="grid g4" style="margin:8px 0"><div class="kpi"><span>ในไฟล์</span><b>${R.total}</b></div><div class="kpi"><span>พนักงานใหม่ (ยังไม่มีในระบบ)</span><b style="color:var(--ok)">${R.add.length}</b></div><div class="kpi"><span>สังกัด/ประเภท/ชื่อต่างจากระบบ → ปรับตามไฟล์</span><b style="color:#c2339a">${R.org.length}</b></div><div class="kpi"><span>สังกัดตรงกันแล้ว</span><b>${R.same}</b></div></div>
     <div class="hint" style="margin:4px 0"><b>หลังนำเข้า จะมีพนักงานในระบบ ${db.emps.length+R.add.length} คน</b> (ในระบบตอนนี้ ${db.emps.length} + ใหม่ ${R.add.length}) · ในไฟล์ ${R.total} คน · อยู่ในระบบแต่ไม่อยู่ในไฟล์ ${R.miss.length} คน</div>
     ${Object.keys(R.types).length?`<div class="hint">พนักงานใหม่แยกตามประเภท: ${Object.entries(R.types).map(([k,v])=>`${esc(k)} ${v} คน`).join(' · ')}</div>`:''}
     ${R.add.length?`<h3 style="margin:14px 0 6px;font-size:16px">พนักงานใหม่ที่จะเพิ่ม <span class="hint">(${R.add.length})</span></h3><div class="scroll"><table><thead><tr>${th}รหัส</th>${th}ชื่อ-สกุล</th>${th}ประเภท</th>${th}ตำแหน่ง</th>${th}Level</th>${th}เริ่มงาน</th>${th}สังกัด</th></tr></thead><tbody>${R.add.slice(0,200).map(e=>`<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.empType)}${e.empStatus&&e.empStatus!=='บรรจุ'?` <span class="tag warn">${esc(e.empStatus)}</span>`:''}</td><td>${esc(e.pos)}</td><td>${e.level||'-'}</td><td>${esc(thDate(e.start))}</td><td style="font-size:12.5px">${orgLine(e,' › ')||'-'}</td></tr>`).join('')}</tbody></table></div>${R.add.length>200?'<div class="hint">แสดง 200 รายการแรก</div>':''}`:''}
     ${R.miss.length?`<h3 style="margin:14px 0 6px;font-size:16px">อยู่ในระบบนี้แต่ไม่พบในไฟล์ <span class="hint">(${R.miss.length} คน — ไม่แตะต้อง)</span></h3><div class="hint">${R.miss.map(e=>esc(e.id)).join(' · ')}</div>`:''}`}
 async function ouXeApply(){
   const R=OA.xe,before=db.emps.length;let ins=0;
-  const rowsAdd=R.add.concat(R.fix);for(let i=0;i<rowsAdd.length;i+=100){const r=await sb.rpc('promo_emp_add_rows',{p_rows:rowsAdd.slice(i,i+100)});if(r.error)throw r.error;ins+=+r.data||0}
+  const rowsAdd=R.add;for(let i=0;i<rowsAdd.length;i+=100){const r=await sb.rpc('promo_emp_add_rows',{p_rows:rowsAdd.slice(i,i+100)});if(r.error)throw r.error;ins+=+r.data||0}
   const n=await ouApplyRows(R.org);
   /* โหลดรายชื่อกลับจากฐานข้อมูลจริง เพื่อให้ทุกหน้าแสดงตรงกับที่บันทึกไว้ และตรวจว่าครบ */
   const q=await sb.from('promo_employees').select('data').range(0,9999);if(q.error)throw q.error;
   db.emps=orgNormAll((q.data||[]).map(x=>x.data));
   let sy=null;if(Array.isArray(db.orgUnits))sy=await ouSeed(true);
   const exp=before+R.add.length,bad=db.emps.length!==exp;
-  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — ในระบบตอนนี้ ${db.emps.length} คน (ก่อนนำเข้า ${before} + เพิ่มใหม่/แก้ชื่อ ${ins} จาก ${R.add.length+R.fix.length}) · ปรับสังกัด/ประเภท ${n} คน${sy&&(sy.nAdd||sy.nUpd)?` · โครงสร้างองค์กร (Flow): เพิ่ม ${sy.nAdd} หน่วย ปรับชื่อ/สังกัด ${sy.nUpd} หน่วย`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}${bad?` ⚠ คาดว่าควรได้ ${exp} คน — ตรวจว่ารัน supabase_update_hub74.sql แล้ว`:''}`,bad);render()}
+  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — ในระบบตอนนี้ ${db.emps.length} คน (ก่อนนำเข้า ${before} + เพิ่มใหม่ ${ins} จาก ${R.add.length}) · ปรับสังกัด/ประเภท ${n} คน${sy&&(sy.nAdd||sy.nUpd)?` · โครงสร้างองค์กร (Flow): เพิ่ม ${sy.nAdd} หน่วย ปรับชื่อ/สังกัด ${sy.nUpd} หน่วย`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}${bad?` ⚠ คาดว่าควรได้ ${exp} คน — ตรวจว่ารัน supabase_update_hub74.sql แล้ว`:''}`,bad);render()}
 function openOrgAdmin(){if(!FLOW.sup)return;OA.msg='';OA.edit=OA.add='';modal('');ouRender();if(db.orgUnits===undefined)ouLoad().then(ouRender)}
 const orgCardHtml=()=>FLOW.sup?`<div class="card"><h2>โครงสร้างองค์กรและสังกัดพนักงาน</h2><div class="hint" style="margin-bottom:10px">ฐานข้อมูลกลุ่มงาน › สายงาน › ฝ่าย › แผนก แก้ไข/ย้าย/เพิ่ม/ลบได้ และกำหนดสังกัดของพนักงานรายคนหรือเป็นกลุ่ม — การแก้ไขมีผลกับสิทธิ์เห็นข้อมูลของผู้อนุมัติ ตัวกรอง และรายงานทั้งหมด · นำเข้า Excel ใหม่แล้ว สังกัดที่แก้ไว้จะไม่ถูกทับ</div><button class="btn pri" id="orgAdm">🏢 จัดการโครงสร้างองค์กร / สังกัดพนักงาน</button> <span class="hint">${db.orgUnits===null?'ยังไม่ได้รัน supabase_update_hub73.sql':db.orgUnits?db.orgUnits.length+' หน่วยงานในฐานข้อมูล':''}</span></div>`:'';
 
