@@ -845,12 +845,20 @@ function autoQual(e,lines){
   const ten=yearsBetween(e.start)||0,sin=posSince(e),posY=yearsBetween(sin.iso)||0;
   const best=Math.max(eduRankOf(e.edu&&e.edu.lvl),eduRankOf(e.edu&&e.edu.lvl0));
   return lines.map(raw=>{const s=raw.replace(/^\s*[-•]\s*/,'');
-    /* สมรรถนะ (Competency): ทักษะความเป็นผู้บริหาร → Managerial · สมรรถนะหลัก → Core — ผ่านเมื่อคะแนน ≥ 70 (เกรด B ขึ้นไป) · ต่ำกว่า 60 = ไม่ผ่าน · 60–69 ให้พิจารณาเอง */
-    {const kind=/ทักษะ(?:ความเป็น)?ผู้บริหาร|ความเป็นผู้บริหาร|ภาวะผู้นำ|Managerial/i.test(s)?'managerial':/สมรรถนะหลัก|Core\s*Competency/i.test(s)?'core':'';
-      if(kind){const c=(db.comp[e.id]||{})[kind],nm=kind==='managerial'?'Managerial Competency':'Core Competency';
-        if(!c||c.score==null||isNaN(+c.score))return {state:'manual',note:`ต้องตรวจเอง — ยังไม่มีผลประเมิน ${nm} ของพนักงานคนนี้ (นำเข้าที่ นำเข้า/ตั้งค่า)`};
-        const sc=+c.score,g=c.grade||'-';
-        return sc>=70?{state:'pass',note:`✓ ระบบตรวจ: ${nm} ${fmt1(sc)} คะแนน (เกรด ${g}) ≥ 70`}:sc<60?{state:'fail',note:`✗ ระบบตรวจ: ${nm} ${fmt1(sc)} คะแนน (เกรด ${g}) ต่ำกว่า 60`}:{state:'manual',note:`ต้องตรวจเอง: ${nm} ${fmt1(sc)} คะแนน (เกรด ${g}) อยู่ช่วง 60–69`}}}
+    /* สมรรถนะ (Competency): ข้อที่พูดถึงความเป็นผู้นำ/วิสัยทัศน์/การเรียนรู้-พัฒนาตนเอง/ทักษะความเป็นผู้บริหาร → จับคู่กับหัวข้อใน Managerial (หรือ Core) ที่นำเข้า ·
+       คะแนนเต็ม 100 = เฉลี่ย×20 · ≥ 70 ผ่าน · < 60 ไม่ผ่าน · 60–69 ให้พิจารณาเอง · ไม่พบหัวข้อที่ตรง ใช้คะแนน Managerial รวม */
+    {const TOP=[[/ความเป็นผู้นำ|ผู้นำ|ภาวะผู้นำ/,['ผู้นำ','leadership'],'ภาวะผู้นำ'],[/วิสัยทัศน์/,['วิสัยทัศน์','vision'],'วิสัยทัศน์'],[/เรียนรู้|พัฒนาตนเอง/,['เรียนรู้','พัฒนา','learning'],'การเรียนรู้/พัฒนาตนเอง']],
+        topic=TOP.find(t=>t[0].test(s)),
+        kind=/ทักษะ(?:ความเป็น)?ผู้บริหาร|ความเป็นผู้บริหาร|Managerial/i.test(s)?'managerial':/สมรรถนะหลัก|Core\s*Competency/i.test(s)?'core':topic?'managerial':'';
+      if(kind){const C=db.comp[e.id]||{},nmOf=k=>k==='managerial'?'Managerial Competency':'Core Competency';
+        let k0=kind,c=C[k0],src='';
+        if(topic){const H=k=>(db.compItems&&db.compItems[k])||[];
+          for(const k of ['managerial','core']){const cc=C[k];if(!cc||!cc.items)continue;const ix=H(k).map((hh,i)=>topic[1].some(w=>String(hh).toLowerCase().includes(w))?i:-1).filter(i=>i>=0),vals=ix.map(i=>cc.items[i]).filter(v=>v!=null&&!isNaN(v));
+            if(vals.length){const av=vals.reduce((x,y)=>x+y,0)/vals.length;k0=k;c={score:av*20,grade:cc.grade};src=`${topic[2]} — ${vals.length} หัวข้อย่อยใน ${nmOf(k)} เฉลี่ย ${av.toFixed(2)} จาก 5`;break}}}
+        if(!c||c.score==null||isNaN(+c.score))return {state:'manual',note:`ต้องตรวจเอง: ยังไม่มีผลประเมิน ${nmOf(kind)} ของพนักงานคนนี้ในระบบ (ผู้ดูแลนำเข้ารายงาน Competency ที่ นำเข้า/ตั้งค่า)`};
+        const sc=+c.score,g=c.grade||'-',txt=src||`${nmOf(k0)} รวม ${fmt1(sc)} คะแนน (เกรด ${g})`+(topic?' · ไม่พบหัวข้อย่อยที่ตรงกับข้อนี้ จึงใช้คะแนนรวม':'');
+        const scs=src?`${fmt1(sc)} คะแนน`:'';
+        return sc>=70?{state:'pass',note:`✓ ระบบตรวจ: ${txt}${scs?' = '+scs:''} ≥ 70`}:sc<60?{state:'fail',note:`✗ ระบบตรวจ: ${txt}${scs?' = '+scs:''} ต่ำกว่า 60`}:{state:'manual',note:`ต้องตรวจเอง: ${txt}${scs?' = '+scs:''} อยู่ช่วง 60–69`}}}
     /* วุฒิการศึกษา */
     if(/วุฒิ|ปริญญา|ปวส|ปวช/.test(s)&&!/ประสบการณ์|ปี/.test(s.replace(/พ\.ศ\.|ปริญญา/g,''))){const need=eduReqRank(s);
       if(need)return best>=need?{state:'pass',note:`✓ ระบบตรวจ: วุฒิสูงสุด ${EDU_NAME[best]} (${[e.edu.lvl,e.edu.major].filter(Boolean).join(' ')}) ≥ ${EDU_NAME[need]} · สาขาให้ตรวจเอง`}:{state:'fail',note:`✗ ระบบตรวจ: วุฒิสูงสุด ${EDU_NAME[best]} ต่ำกว่า ${EDU_NAME[need]}`};
