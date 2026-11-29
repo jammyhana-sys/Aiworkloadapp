@@ -22,7 +22,7 @@ main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
 .card{background:var(--card);border-radius:var(--r);padding:18px;box-shadow:0 1px 3px #1f23400d;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:16px;display:flex;gap:8px;align-items:center}
 .card h2:before{content:"";width:4px;height:16px;border-radius:2px;background:linear-gradient(var(--pri),var(--pri2))}
-.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.gw{grid-template-columns:repeat(auto-fit,minmax(500px,1fr))}.gw td:first-child{white-space:nowrap}
 .kpi{border-radius:var(--r);padding:16px;background:#fff;box-shadow:0 1px 3px #1f23400d}
 .kpi b{display:block;font-size:30px;line-height:1.1}.kpi span{color:var(--mut);font-size:13px}
 .btn{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
@@ -586,6 +586,49 @@ const DSC={'ร่าง':'#cbd5e1','เสนอแล้ว':'#6366f1','ผ่
 const D_KEYS=[['group','กลุ่ม'],['line','สายงาน'],['dept','ฝ่าย'],['section','แผนก']];
 function dBars(rows){const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,n])=>`<div class="bar"><span class="n" style="min-width:120px">${l}</span><i style="width:${n/mx*45}%"></i><span>${n}</span></div>`).join('')||'<div class="hint">ไม่มีข้อมูล</div>'}
 function dStack(c,tot){if(!tot)return '<span class="hint">–</span>';return `<div style="display:flex;height:12px;border-radius:99px;overflow:hidden;background:#eee;min-width:120px">${STATUS.map(s=>c[s]?`<i title="${s} ${c[s]}" style="width:${c[s]/tot*100}%;background:${DSC[s]};border-radius:0;height:12px"></i>`:'').join('')}</div>`}
+/* ---- โปรไฟล์ประชากร: อายุตัว / อายุงาน / อายุงานในตำแหน่ง (ปัจจุบัน + ย้อนหลัง 2 ครั้ง) / เพศ / การศึกษา ---- */
+const D_AGE=[[0,25,'ต่ำกว่า 25 ปี'],[25,30,'25–29 ปี'],[30,35,'30–34 ปี'],[35,40,'35–39 ปี'],[40,45,'40–44 ปี'],[45,50,'45–49 ปี'],[50,55,'50–54 ปี'],[55,200,'55 ปีขึ้นไป']];
+const D_TEN=[[0,2,'ต่ำกว่า 2 ปี'],[2,5,'2–5 ปี'],[5,10,'5–10 ปี'],[10,15,'10–15 ปี'],[15,20,'15–20 ปี'],[20,99,'20 ปีขึ้นไป']];
+const D_POS=[[0,2,'ต่ำกว่า 2 ปี'],[2,4,'2–4 ปี'],[4,6,'4–6 ปี'],[6,10,'6–10 ปี'],[10,99,'10 ปีขึ้นไป']];
+const D_NA='(ไม่มีข้อมูล)';
+const dBand=(v,B)=>{if(v==null||isNaN(v)||v<0)return D_NA;const b=B.find(x=>v>=x[0]&&v<x[1]);return b?b[2]:D_NA};
+const eduBest=e=>Math.max(eduRankOf(e.edu&&e.edu.lvl),eduRankOf(e.edu&&e.edu.lvl0));
+/* ช่วงอายุงานในตำแหน่ง: [ปัจจุบัน, ก่อนหน้า 1, ก่อนหน้า 2] (ปี) — นับเฉพาะการเปลี่ยนระดับจริง ไม่นับแต่งตั้งที่ระดับเดิม */
+function posPeriods(e){
+  const pts=(e.hist||[]).map(h=>({iso:beToISO(h.date),lf:lvInTxt(h.from),lt:lvInTxt(h.to)})).filter(x=>x.iso&&!(x.lf!=null&&x.lt!=null&&x.lf===x.lt)).map(x=>x.iso).sort();
+  const cur=yearsBetween(posSince(e).iso),starts=[e.start,...pts].filter(Boolean).sort();
+  const yrs=(a,b)=>(new Date(b+'T00:00:00Z')-new Date(a+'T00:00:00Z'))/(365.25*864e5);
+  const prev=[];for(let i=starts.length-2;i>=0&&prev.length<2;i--){const y=yrs(starts[i],starts[i+1]);prev.push(y>=0?y:null)}
+  return[cur,prev[0]??null,prev[1]??null]}
+function dDemoTbl(title,emps,ev,st,keyFn,order){
+  const rows=order.map(l=>({l,n:0,p:0,m:0,ok:0})),idx=new Map(rows.map(r=>[r.l,r]));
+  emps.forEach(e=>{const r=idx.get(keyFn(e));if(!r)return;r.n++;if(ev.get(e.id).pass)r.p++;const s=st.get(e.id);if(s&&s!=='ยกเลิก')r.m++;if(s==='ผ่านการพิจารณา')r.ok++});
+  const mx=Math.max(1,...rows.map(r=>r.n)),T=emps.length,use=rows.filter(r=>r.n||r.l!==D_NA);
+  return `<div class="card"><h2>${title}</h2><div class="scroll"><table><thead><tr><th></th><th>พนักงาน</th><th style="text-align:right">ผ่านเกณฑ์</th><th style="text-align:right">ถูกเสนอ</th><th style="text-align:right">ผ่านพิจารณา</th></tr></thead><tbody>${use.map(r=>`<tr><td>${esc(r.l)}</td><td><div style="display:flex;align-items:center;gap:6px"><i style="display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--pri),var(--pri2));width:${r.n/mx*70}px;min-width:${r.n?2:0}px"></i>${r.n} <span class="hint">(${T?Math.round(r.n/T*100):0}%)</span></div></td><td style="text-align:right">${r.p}</td><td style="text-align:right"><b style="color:#c2339a">${r.m}</b></td><td style="text-align:right;color:var(--ok)"><b>${r.ok}</b></td></tr>`).join('')}</tbody></table></div></div>`}
+function dDemoHtml(emps,ev,noms){
+  const st=new Map();noms.forEach(n=>{const o=st.get(n.empId);if(!o||o==='ยกเลิก'||n.status==='ผ่านการพิจารณา')st.set(n.empId,n.status)});
+  const L=B=>B.map(x=>x[2]).concat([D_NA]),avg=a=>{const v=a.filter(x=>x!=null&&!isNaN(x)&&x>=0);return v.length?(v.reduce((s,x)=>s+x,0)/v.length):null},f1=v=>v==null?'–':v.toFixed(1)+' ปี';
+  const sexes=[...new Set(emps.map(e=>String(e.sex||'').trim()||D_NA))].sort((a,b)=>a===D_NA?1:b===D_NA?-1:a.localeCompare(b,'th'));
+  const eduOrder=[7,6,5,4,3,2,1,0].map(r=>EDU_NAME[r]==='-'?D_NA:EDU_NAME[r]);
+  const PP=new Map(emps.map(e=>[e.id,posPeriods(e)])),nomE=emps.filter(e=>{const s=st.get(e.id);return s&&s!=='ยกเลิก'});
+  const pAvg=(list,i)=>f1(avg(list.map(e=>PP.get(e.id)[i])));
+  const posRows=[...D_POS.map(x=>x[2]),D_NA].map(l=>{const c=[0,1,2].map(i=>emps.filter(e=>dBand(PP.get(e.id)[i],D_POS)===l).length);return c.some(x=>x)?`<tr><td>${l}</td>${c.map(x=>`<td style="text-align:right">${x}</td>`).join('')}</tr>`:''}).join('');
+  return `<h2 style="margin:24px 0 10px;font-size:18px"><span style="display:inline-block;width:8px;height:20px;border-radius:4px;background:linear-gradient(#6366f1,#c2339a);vertical-align:-4px;margin-right:8px"></span>โปรไฟล์พนักงาน (อายุ · อายุงาน · เพศ · การศึกษา)</h2>
+  <div class="grid g4" style="margin-bottom:12px">
+    <div class="kpi"><span>อายุตัวเฉลี่ย</span><b>${f1(avg(emps.map(e=>yearsBetween(e.birth))))}</b><span>ผู้ถูกเสนอ ${f1(avg(nomE.map(e=>yearsBetween(e.birth))))}</span></div>
+    <div class="kpi"><span>อายุงานรวมเฉลี่ย</span><b>${f1(avg(emps.map(e=>yearsBetween(e.start))))}</b><span>ผู้ถูกเสนอ ${f1(avg(nomE.map(e=>yearsBetween(e.start))))}</span></div>
+    <div class="kpi"><span>อายุงานในตำแหน่งปัจจุบันเฉลี่ย</span><b>${pAvg(emps,0)}</b><span>ผู้ถูกเสนอ ${pAvg(nomE,0)}</span></div>
+    <div class="kpi"><span>เพศ</span><b style="font-size:20px">${sexes.map(s=>`${esc(s)} ${emps.filter(e=>(String(e.sex||'').trim()||D_NA)===s).length}`).join(' · ')}</b></div></div>
+  <div class="grid gw">
+    ${dDemoTbl('อายุตัว',emps,ev,st,e=>dBand(yearsBetween(e.birth),D_AGE),L(D_AGE))}
+    ${dDemoTbl('อายุงานตั้งแต่เริ่มเข้าทำงาน',emps,ev,st,e=>dBand(yearsBetween(e.start),D_TEN),L(D_TEN))}
+    ${dDemoTbl('อายุงานในตำแหน่งปัจจุบัน',emps,ev,st,e=>dBand(PP.get(e.id)[0],D_POS),L(D_POS))}
+    <div class="card"><h2>อายุงานในตำแหน่ง — ปัจจุบันและย้อนหลัง 2 ครั้ง</h2><div class="scroll"><table><thead><tr><th>ช่วงอายุงาน</th><th style="text-align:right">ตำแหน่งปัจจุบัน</th><th style="text-align:right">ครั้งก่อน (1)</th><th style="text-align:right">ครั้งก่อน (2)</th></tr></thead><tbody>${posRows}
+      <tr style="font-weight:700;background:#f6f4ff"><td>เฉลี่ย (พนักงานทั้งหมด)</td>${[0,1,2].map(i=>`<td style="text-align:right">${pAvg(emps,i)}</td>`).join('')}</tr>
+      <tr style="font-weight:700;background:#fdf2f8"><td>เฉลี่ย (ผู้ถูกเสนอชื่อ)</td>${[0,1,2].map(i=>`<td style="text-align:right">${pAvg(nomE,i)}</td>`).join('')}</tr></tbody></table></div>
+      <div class="hint" style="margin-top:8px">นับจากประวัติการเลื่อน/เปลี่ยนระดับในไฟล์พนักงาน (ไม่นับการแต่งตั้งที่ระดับเดิม) · "(ไม่มีข้อมูล)" = ยังไม่เคยเปลี่ยนตำแหน่งตามประวัติที่มี</div></div>
+    ${dDemoTbl('เพศ',emps,ev,st,e=>String(e.sex||'').trim()||D_NA,sexes)}
+    ${dDemoTbl('ระดับการศึกษาสูงสุด',emps,ev,st,e=>{const r=eduBest(e);return r?EDU_NAME[r]:D_NA},eduOrder)}</div>`}
 function rDash(){
   const el=$('#v-dash');if(!db.emps.length){el.innerHTML=needData();return}
   const D=V.dash=V.dash||{dim:'group',f:{group:'',line:'',dept:'',section:''}},F=D.f;
@@ -643,6 +686,7 @@ function rDash(){
     <div class="card"><h2>ประเภทการเสนอ</h2>${dBars([['ปรับตำแหน่งปกติ',norm],['กรณีพิเศษ',spec],['เสนอผลงาน (Portfolio)',pfOnly]])}</div>
     <div class="card"><h2>รออนุมัติอยู่ที่ขั้นไหน</h2>${dBars(Object.entries(wait).sort())}</div>
     <div class="card"><h2>เสนอปรับไปยัง Level</h2>${dBars(Object.entries(toLv).sort((a,b)=>parseInt(b[0].slice(6))-parseInt(a[0].slice(6))))}</div></div>
+  ${dDemoHtml(emps,ev,noms)}
   ${pfDash()}
   <div class="hint">เกณฑ์เบื้องต้นตอนนี้: เกรดเฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด ≥ ${db.cfg.minAvg} · ไม่มีเกรดต่ำกว่า ${db.cfg.minGrade} (B- = 2.7) · อายุงานในตำแหน่ง ≥ ${minPosY(db.cfg)} ปี (ทุกระดับ) — ปรับเกณฑ์อื่นได้ที่เมนู นำเข้า / ตั้งค่า</div>`;
   el.onchange=e=>{const s=e.target.closest('[data-df]');if(!s)return;const k=s.getAttribute('data-df');F[k]=s.value;let after=false;D_KEYS.forEach(([x])=>{if(after)F[x]='';if(x===k)after=true});rDash()};
