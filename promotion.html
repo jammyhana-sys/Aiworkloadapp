@@ -403,7 +403,7 @@ function idpDetailsHtml(rows){const A=idpAnalyze(rows);return A.gs.filter(g=>g.n
 async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
-  db.emps=E.map(r=>r.data);db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
+  db.emps=E.map(r=>r.data);db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;
 }
 /* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
@@ -905,6 +905,32 @@ const orgDepth=u=>u.t==='group'?0:u.t==='line'?1:(orgOf(u.p)&&orgOf(u.p).t==='li
 const orgTree=()=>{const out=[];ORG.filter(u=>u.t==='group').forEach(g=>{out.push(g);const walk=p=>ORG.filter(u=>u.p===p).forEach(u=>{out.push(u);walk(u.c)});walk(g.c)});return out};
 const headName=u=>u&&u.h?u.h.split(/\s+(?=ประธาน|รักษาการ)/)[0].trim():'';
 const empInUnit=(e,set)=>!set||set.has(e.groupCode)||set.has(e.lineCode)||set.has(e.deptCode);
+/* ---- ซิงก์โครงสร้างองค์กรจากฐานข้อมูล (promo_org_units) ไปใช้ทุกที่: Flow อนุมัติ / ตัวเลือกหน่วยงาน / ขอบเขตผู้อนุมัติ ---- */
+const ORG_BASE=ORG.slice();
+function orgSync(){
+  const U=db.orgUnits;if(!Array.isArray(U)||!U.length)return;
+  const M=new Map(U.map(u=>[u.id,u])),ord={group:0,line:1,dept:2},head=new Map(ORG_BASE.filter(x=>x.h).map(x=>[x.c,x.h])),used=new Map(),alias=new Map(),out=[];
+  const sorter=(a,b)=>ord[a.type]-ord[b.type]||String(a.code).localeCompare(String(b.code),'th');
+  U.filter(u=>ord[u.type]!=null&&u.code).sort(sorter).forEach(u=>{
+    if(used.has(u.code)){alias.set(u.id,used.get(u.code));return}   /* รหัสซ้ำข้ามระดับ (เช่น สายงานชื่อเดียวกับกลุ่มงาน) → รวมเป็นหน่วยเดียว */
+    used.set(u.code,u.id)});
+  const res=id=>{let x=id,g=0;while(x&&alias.has(x)&&g++<5)x=alias.get(x);return x};
+  U.filter(u=>ord[u.type]!=null&&u.code&&used.get(u.code)===u.id).sort(sorter).forEach(u=>{
+    const pu=u.parent?M.get(res(u.parent)):null;out.push({c:u.code,n:u.name,t:u.type,p:pu&&pu.code?pu.code:'',...(head.get(u.code)?{h:head.get(u.code)}:{})})});
+  if(out.length){ORG.length=0;out.forEach(x=>ORG.push(x))}}
+/* ปรับขอบเขต (scope) ของผู้อนุมัติที่ผูกกับหน่วยงาน ให้ตรงกับโครงสร้างล่าสุด (รวมหน่วยย่อยที่เพิ่ม/ย้าย/เปลี่ยนรหัส) */
+async function orgRefreshScopes(){
+  if(!FLOW.sup||!Array.isArray(db.approvers))return 0;let n=0;
+  for(const a of db.approvers){
+    const k=a.scope_key||'',sc=a.scope;if(!sc||sc.type!=='unit'||!/^unit:/.test(k)||k.includes('!'))continue;
+    const code=k.slice(5),u=orgOf(code);if(!u)continue;
+    const keys=[...orgUnder(code)].sort(),old=[...(sc.keys||[])].sort(),labels=[u.n];
+    if(JSON.stringify(keys)===JSON.stringify(old)&&(sc.labels||[])[0]===u.n)continue;
+    const r=await sb.from('promo_flow_approvers').update({scope:{...sc,keys,labels}}).eq('step_no',a.step_no).eq('emp_id',a.emp_id).eq('scope_key',k);
+    if(!r.error){a.scope={...sc,keys,labels};n++}}
+  return n}
+async function orgAfterChange(){orgSync();let n=0;try{n=await orgRefreshScopes()}catch(_){}return n}
+
 const scopeMatch0=(s,e)=>{const t=(s&&s.type)||'all';if(t==='all')return true;const k=(s.keys||[]);return t==='unit'?(k.includes(e.groupCode)||k.includes(e.lineCode)||k.includes(e.deptCode)):t==='group'?k.includes(e.groupCode):t==='line'?k.includes(e.lineCode):t==='dept'?k.includes(e.deptCode):t==='section'?(k.includes(e.deptCode+'|'+e.section)||k.includes(e.section)):false};
 const scopeMatchE=(s,e)=>scopeMatch0(s,e)&&!(((s&&s.exclude)||[]).includes(e.deptCode+'|'+e.section));
 const SC_TH={unit:'หน่วยงาน',group:'กลุ่มงาน',line:'สายงาน',dept:'ฝ่าย',section:'แผนก'};
@@ -1725,7 +1751,7 @@ function rReqs(){
 /* ===== ฐานข้อมูลโครงสร้างองค์กร (กลุ่ม › สายงาน › ฝ่าย › แผนก) + สังกัดพนักงาน — แก้ไขได้เฉพาะ Super Admin ===== */
 const OU_T=[['group','กลุ่มงาน'],['line','สายงาน'],['dept','ฝ่าย'],['section','แผนก']],OU_L=Object.fromEntries(OU_T);
 const OU_PARENT={line:['group'],dept:['line','group'],section:['dept']},OU_CHILD={group:['line','dept'],line:['dept'],dept:['section'],section:[]};
-const OA={xe:null,emp:null,tab:'tree',edit:'',add:'',open:new Set(),sel:new Set(),q:'',lim:150,msg:'',tg:'',tl:'',td:'',ts:''};
+const OA={sc:0,xe:null,emp:null,tab:'tree',edit:'',add:'',open:new Set(),sel:new Set(),q:'',lim:150,msg:'',tg:'',tl:'',td:'',ts:''};
 const ouMap=U=>new Map((U||[]).map(u=>[u.id,u]));
 const ouSort=(a,b)=>String(a.code||'~').localeCompare(String(b.code||'~'),'th')||String(a.name).localeCompare(String(b.name),'th');
 function ouPath(u,M){const p={};let x=u,g=0;while(x&&g++<6){p[x.type]=x;x=x.parent?M.get(x.parent):null}return p}
@@ -1752,7 +1778,7 @@ async function ouCommit(newU,delIds){
   const oldU=db.orgUnits||[],M=ouMap(newU),rows=[];
   db.emps.forEach(e=>{const l=ouLeafOf(e,oldU);if(!l)return;const nl=M.get(l.id);if(!nl)return;const r=ouRow(e,nl,M);if(ouDiff(e,r))rows.push(r)});
   await ouSaveUnits(newU,delIds);db.orgUnits=newU;
-  const n=await ouApplyRows(rows);return n}
+  const n=await ouApplyRows(rows);OA.sc=await orgAfterChange();return n}
 async function ouSeed(){
   const U=[...(db.orgUnits||[])],by=ouMap(U);
   const add=(id,type,code,name,parent)=>{if(!by.has(id)){const u={id,type,code,name,parent};by.set(id,u);U.push(u)}return id};
@@ -1761,7 +1787,7 @@ async function ouSeed(){
     if(e.line||e.lineCode)par=add('l'+(e.lineCode||e.line),'line',e.lineCode||'',e.line||e.lineCode,par);
     if(e.dept||e.deptCode){par=add('d'+(e.deptCode||e.dept),'dept',e.deptCode||'',e.dept||e.deptCode,par);dpar=par}
     if(e.section&&dpar)add('s'+(e.deptCode||e.dept)+'|'+e.section,'section','',e.section,dpar)});
-  await ouSaveUnits(U,[]);db.orgUnits=U}
+  await ouSaveUnits(U,[]);db.orgUnits=U;OA.sc=await orgAfterChange()}
 function ouTreeHtml(){
   const U=db.orgUnits;
   if(U===undefined)return '<div class="hint">กำลังโหลด…</div>';
@@ -1834,7 +1860,7 @@ async function ouClick(ev){
     if(a==='seed'){if(!confirm('เพิ่มหน่วยงานที่ยังไม่มีในฐานข้อมูล จากสังกัดของพนักงานที่นำเข้า? (ไม่ลบหรือทับของเดิม)'))return;b.disabled=true;await ouSeed();return ouMsg(`เติมโครงสร้างแล้ว — ตอนนี้มี ${db.orgUnits.length} หน่วยงาน`)}
     if(a==='del'){const u=M.get(id);if(!u)return;if(U.some(x=>x.parent===id))return ouMsg('ลบไม่ได้: ยังมีหน่วยงานย่อยอยู่ภายใต้ — ย้ายหรือลบหน่วยงานย่อยก่อน',1);
       const n=ouCounts(U)[id]||0;if(n)return ouMsg(`ลบไม่ได้: ยังมีพนักงาน ${n} คนสังกัดอยู่ — ย้ายพนักงานออกก่อน (แท็บ จัดสังกัดพนักงาน)`,1);
-      if(!confirm(`ลบ ${OU_L[u.type]} "${u.name}" ?`))return;await ouSaveUnits(U.filter(x=>x.id!==id),[id]);db.orgUnits=U.filter(x=>x.id!==id);return ouMsg('ลบแล้ว')}
+      if(!confirm(`ลบ ${OU_L[u.type]} "${u.name}" ?`))return;await ouSaveUnits(U.filter(x=>x.id!==id),[id]);db.orgUnits=U.filter(x=>x.id!==id);await orgAfterChange();return ouMsg('ลบแล้ว')}
     if(a==='editok'||a==='addok'){
       const code=($('#ouC').value||'').trim(),name=($('#ouN').value||'').trim();if(!name)return ouMsg('กรุณาใส่ชื่อ',1);
       let u,list;
@@ -1844,7 +1870,7 @@ async function ouClick(ev){
       else{const o=M.get(id);if(!o)return;const pEl=$('#ouP');const parent=pEl?pEl.value:(o.parent||'');
         if(o.type!=='section'&&!code)return ouMsg('กรุณาใส่รหัส',1);if(code&&U.some(x=>x.id!==id&&x.type===o.type&&x.code===code))return ouMsg(`รหัส ${code} มีอยู่แล้วใน${OU_L[o.type]}`,1);
         u={...o,code,name,parent};list=U.map(x=>x.id===id?u:x)}
-      b.disabled=true;const n=await ouCommit(list,[]);OA.edit=OA.add='';ouMsg(`บันทึกแล้ว${n?` — อัปเดตสังกัดพนักงาน ${n} คน`:''}`);render();return}
+      b.disabled=true;const n=await ouCommit(list,[]);OA.edit=OA.add='';ouMsg(`บันทึกแล้ว${n?` — อัปเดตสังกัดพนักงาน ${n} คน`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}`);render();return}
     if(a==='xecancel'){OA.xe=null;return ouRender()}
     if(a==='xeapply'){if(!confirm('นำเข้าจาก empeo: เพิ่มพนักงานใหม่ '+OA.xe.add.length+' คน และปรับสังกัด '+OA.xe.org.length+' คนตามไฟล์ ?'))return;b.disabled=true;await ouXeApply();return}
     if(a==='empcancel'){OA.emp=null;return ouRender()}
@@ -1891,7 +1917,7 @@ async function ouEmpeoApply(){
   const add=new Map();R.add.filter(a=>R.pa.has(a.id)).forEach(a=>{let x=a,g=0;while(x&&g++<6){if(!add.has(x.id)&&!ouMap(U).has(x.id))add.set(x.id,x);x=x.parent?M.get(x.parent):null}});
   U=U.map(u=>{let v=u;const r=R.ren.find(r=>r.u.id===u.id&&R.pr.has(u.id));if(r)v={...v,name:r.name};const m=R.mov.find(r=>r.u.id===u.id&&R.pm.has(u.id));if(m)v={...v,parent:m.parent};return v});
   U=[...U,...add.values()];
-  const n=await ouCommit(U,[]);OA.emp=null;ouMsg(`นำเข้าจาก empeo แล้ว — เพิ่ม ${add.size} หน่วย · เปลี่ยนชื่อ ${R.pr.size} · ย้าย ${R.pm.size}${n?` · อัปเดตสังกัดพนักงาน ${n} คน`:''}`);render()}
+  const n=await ouCommit(U,[]);OA.emp=null;ouMsg(`นำเข้าจาก empeo แล้ว — เพิ่ม ${add.size} หน่วย · เปลี่ยนชื่อ ${R.pr.size} · ย้าย ${R.pm.size}${n?` · อัปเดตสังกัดพนักงาน ${n} คน`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}`);render()}
 /* ---- นำเข้าพนักงานทั้งหมดจากรายงานข้อมูลพนักงานของ empeo (Employee Data Report .xlsx): เพิ่มคนที่ยังไม่มี + ยึดสังกัดตามไฟล์ (ไม่แตะข้อมูลอื่นของคนที่มีอยู่แล้ว) ---- */
 const xeCode=s=>{s=String(s||'').trim();return /^\d+-\d+$/.test(s)?s.split('-')[0]:s};
 const xeDate=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s||'').trim());return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
@@ -1922,7 +1948,7 @@ async function ouXeApply(){
   R.add.forEach(e=>{if(!empOf(e.id))db.emps.push(e)});
   const n=await ouApplyRows(R.org);
   if(Array.isArray(db.orgUnits))await ouSeed();
-  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — เพิ่มพนักงานใหม่ ${R.add.length} คน · ปรับสังกัด ${n} คน${Array.isArray(db.orgUnits)?' · เติมหน่วยงานใหม่ในโครงสร้างแล้ว':''}`);render()}
+  OA.xe=null;ouMsg(`นำเข้าจาก empeo แล้ว — เพิ่มพนักงานใหม่ ${R.add.length} คน · ปรับสังกัด ${n} คน${Array.isArray(db.orgUnits)?' · เติมหน่วยงานใหม่ในโครงสร้างแล้ว':''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}`);render()}
 function openOrgAdmin(){if(!FLOW.sup)return;OA.msg='';OA.edit=OA.add='';modal('');ouRender();if(db.orgUnits===undefined)ouLoad().then(ouRender)}
 const orgCardHtml=()=>FLOW.sup?`<div class="card"><h2>โครงสร้างองค์กรและสังกัดพนักงาน</h2><div class="hint" style="margin-bottom:10px">ฐานข้อมูลกลุ่มงาน › สายงาน › ฝ่าย › แผนก แก้ไข/ย้าย/เพิ่ม/ลบได้ และกำหนดสังกัดของพนักงานรายคนหรือเป็นกลุ่ม — การแก้ไขมีผลกับสิทธิ์เห็นข้อมูลของผู้อนุมัติ ตัวกรอง และรายงานทั้งหมด · นำเข้า Excel ใหม่แล้ว สังกัดที่แก้ไว้จะไม่ถูกทับ</div><button class="btn pri" id="orgAdm">🏢 จัดการโครงสร้างองค์กร / สังกัดพนักงาน</button> <span class="hint">${db.orgUnits===null?'ยังไม่ได้รัน supabase_update_hub73.sql':db.orgUnits?db.orgUnits.length+' หน่วยงานในฐานข้อมูล':''}</span></div>`:'';
 
