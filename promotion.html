@@ -477,7 +477,6 @@ const ymd=(iso,noDay)=>{if(!iso)return '-';const a=new Date(iso+'T00:00:00Z'),b=
 /* ฝ่ายที่เป็นรหัส/ชื่อของ "กลุ่มงาน" (ข้อมูลสังกัดผิดช่อง เช่น ฝ่าย = กลุ่มงานปฏิบัติการ) ไม่ใช่ฝ่ายจริง → ตัดออก เพื่อให้ตัวกรองแสดงเฉพาะหน่วยงานที่ถูกระดับ */
 const GROUPS={c:new Set(),n:new Set()};
 const normOrg=e=>{if(!e)return e;
-  if(e.line&&((e.lineCode&&e.lineCode===e.groupCode)||(!e.lineCode&&e.line===e.group))){e.line='';e.lineCode=''}
   if(e.line&&((e.lineCode&&GROUPS.c.has(e.lineCode))||(!e.lineCode&&GROUPS.n.has(e.line)))){e.line='';e.lineCode=''}
   if(e.dept||e.deptCode){const bad=(e.deptCode&&GROUPS.c.has(e.deptCode))||(!e.deptCode&&GROUPS.n.has(e.dept))||(e.dept&&e.dept===e.group);if(bad){e.dept='';e.deptCode=''}}
   return e};
@@ -1124,10 +1123,15 @@ const unitNodes=()=>{const out=[];orgTree().forEach(u=>{out.push({v:u.c,key:'uni
 const stepSort=(a,b)=>((a.ord||a.step_no)-(b.ord||b.step_no))||a.step_no-b.step_no;
 const VIEW_LV=[['scope','ตามที่มอบ'],['dept','ทั้งฝ่าย'],['line','ทั้งสายงาน'],['group','ทั้งกลุ่มงาน'],['all','ทั้งบริษัท']];
 let FLOW_VIEW={group:'',sec:false};
-function rFlow(){
+/* รวมหน่วยงานจากข้อมูลพนักงานที่นำเข้าล่าสุดเข้ากับโครงสร้างในหน่วยความจำ (ชื่อตามพนักงานล่าสุด · เติมหน่วยที่ยังไม่มี) เพื่อให้ Flow ครบเสมอ */
+function orgOverlayFromEmps(){
+  const by=new Map(ORG.map(u=>[u.c,u]));
+  const ens=(c,n,t,p)=>{if(!c)return;const x=by.get(c);if(x){if(n&&x.n!==n)x.n=n;if(!x.p&&p&&t!=='group')x.p=p;return}const u={c,n:n||c,t,p:t==='group'?'':(p||'')};ORG.push(u);by.set(c,u)};
+  db.emps.forEach(e=>{if(e.groupCode)ens(e.groupCode,e.group,'group','');if(e.lineCode)ens(e.lineCode,e.line,'line',e.groupCode);if(e.deptCode)ens(e.deptCode,e.dept,'dept',e.lineCode||e.groupCode)})}function rFlow(){
   const el=$('#v-flow'),sup=FLOW.sup,steps=(db.steps||[]).slice().sort(stepSort),act=steps.filter(s=>s.active),apps=db.approvers||[];
   if(!FLOW.ready){el.innerHTML='<div class="card"><div class="hint">ยังไม่ได้ติดตั้ง Flow อนุมัติ — รัน supabase_update_hub51.sql ใน Supabase SQL Editor หนึ่งครั้ง แล้วรีเฟรชหน้านี้</div></div>';return}
   const NB='\u00A0\u00A0\u00A0';
+  orgOverlayFromEmps();
   const allNodes=unitNodes();
   const nodeByKey=new Map(allNodes.map(x=>[x.key,x]));
   /* กรองแถว: ตามกลุ่มงาน · แสดง/ซ่อนแผนก */
@@ -1156,10 +1160,9 @@ function rFlow(){
   el.innerHTML=`<div class="card"><h2>Flow การอนุมัติการเสนอชื่อปรับตำแหน่ง</h2>
     <p class="hint">แต่ละแถวคือ <b>หน่วยงานตามโครงสร้างองค์กร</b> (กลุ่มงาน › สายงาน › ฝ่าย › แผนก) แต่ละคอลัมน์คือ <b>ขั้นอนุมัติ</b> เรียงจากซ้ายไปขวา — ใส่ <b>ชื่อพนักงานที่มีอำนาจอนุมัติ</b> ในช่องของหน่วยงานนั้น (กด ＋) · <b>ผู้อนุมัติเห็นข้อมูลพนักงานและรายการเสนอชื่อ "เฉพาะในขอบเขตของตน" อัตโนมัติ (ดูอย่างเดียว)</b> ไม่ต้องกำหนดสิทธิ์ซ้ำที่แท็บสมาชิก · ผู้อนุมัติที่กำหนดที่กลุ่มงาน/สายงานครอบคลุมทุกหน่วยย่อย (แสดงเป็น ↑ สีเทา) · แต่ละรายการต้องผ่านครบทุกขั้นจึง "ผ่านการพิจารณา" · อนุมัติรายการของตัวเองไม่ได้ · Super Admin อนุมัติแทนได้ทุกขั้น${sup?'':' · <b>แก้ไขได้เฉพาะ Super Admin</b>'}</p>
     ${sup?`<div class="card noprint" style="box-shadow:none;border:1px solid var(--line);background:#f8f9ff;margin-bottom:12px"><b>＋ เลือกหน่วยงานเพิ่มในตาราง</b> <span class="hint">เลือกลงลึกได้ถึงระดับที่ต้องการ — กลุ่มงาน / สายงาน / ฝ่าย / แผนก (ตัวเลขคือจำนวนพนักงานสังกัด)</span>
-      <div class="row" style="margin-top:8px;align-items:end"><div><label>กลุ่มงาน</label><select data-ar="group"></select></div><div><label>สายงาน / สำนัก</label><select data-ar="line"></select></div><div><label>ฝ่าย</label><select data-ar="dept"></select></div><div><label>แผนก</label><select data-ar="section"></select><label class="chk" style="margin:6px 0 0"><input type="checkbox" id="arEx"><span>ไม่นับรวมแผนกที่เลือก <span class="hint">(เลือกได้หลายแผนก)</span></span></label></div>
-        <div style="flex:0"><button class="btn pri" id="arAdd">＋ เพิ่มแถว</button></div></div><div class="hint" id="arHd" style="margin-top:6px"></div></div>`:''}
-    <div class="row noprint" style="margin-bottom:8px;align-items:end"><div style="flex:0"><label class="chk" style="margin:0 0 8px"><input type="checkbox" id="fvAll" ${FLOW_VIEW.all?'checked':''}> แสดงทุกหน่วยงานตามโครงสร้าง (ปกติแสดงเฉพาะแถวที่กำหนดผู้อนุมัติแล้ว/เลือกเพิ่ม)</label></div>
-      ${FLOW_VIEW.all?`<div><label>เฉพาะกลุ่มงาน</label><select id="fvG"><option value="">ทุกกลุ่มงาน</option>${grpOpts}</select></div><div style="flex:0"><label class="chk" style="margin:0 0 8px"><input type="checkbox" id="fvS" ${FLOW_VIEW.sec?'checked':''}> รวมระดับแผนก</label></div>`:''}</div>
+      <div id="arBox" style="margin-top:8px"></div><div class="hint" id="arHd" style="margin-top:6px"></div></div>`:''}
+    <div class="row noprint" style="margin-bottom:8px;align-items:end"><div style="flex:1 1 380px"><label class="chk" style="margin:0 0 8px"><input type="checkbox" id="fvAll" ${FLOW_VIEW.all?'checked':''}> แสดงทุกหน่วยงานตามโครงสร้าง (ปกติแสดงเฉพาะแถวที่กำหนดผู้อนุมัติแล้ว/เลือกเพิ่ม)</label></div>
+      ${FLOW_VIEW.all?`<div><label>เฉพาะกลุ่มงาน</label><select id="fvG"><option value="">ทุกกลุ่มงาน</option>${grpOpts}</select></div><div style="flex:0 0 auto;min-width:170px"><label class="chk" style="margin:0 0 8px"><input type="checkbox" id="fvS" ${FLOW_VIEW.sec?'checked':''}> รวมระดับแผนก</label></div>`:''}</div>
     <div class="scroll" style="max-height:72vh"><table style="min-width:900px"><thead><tr><th style="position:sticky;left:0;z-index:3;background:#eef0ff;min-width:260px">หน่วยงาน (ตามโครงสร้าง)</th>
       ${steps.map((s,i)=>`<th style="text-align:center;min-width:190px;${s.active?'':'opacity:.55'}">${sup?`<div style="display:flex;gap:4px;align-items:center;justify-content:center"><input data-sn="${s.step_no}" value="${esc(s.name)}" style="min-height:0;padding:5px 8px;text-align:center;min-width:110px;border-radius:999px;font-weight:700"></div>
         <div style="margin-top:4px;font-weight:400;font-size:12px">${i>0?`<a href="#" data-mv="${s.step_no}|-1" title="เลื่อนไปซ้าย" style="text-decoration:none">◀</a> `:''}<label style="display:inline-flex;gap:4px;align-items:center;margin:0 6px"><input type="checkbox" data-sa="${s.step_no}" ${s.active?'checked':''} style="width:auto;min-height:0"> ใช้งาน</label>${i<steps.length-1?` <a href="#" data-mv="${s.step_no}|1" title="เลื่อนไปขวา" style="text-decoration:none">▶</a>`:''} <a href="#" data-sd="${s.step_no}" title="ลบขั้นนี้" style="color:var(--bad);text-decoration:none;margin-left:6px">✕</a></div><div style="margin-top:5px;font-weight:400;font-size:12px"><label style="display:block;margin:0 0 2px;font-size:11.5px">👁 ระดับที่เห็นข้อมูล</label><select data-sv="${s.step_no}" style="min-height:0;padding:3px 6px;font-size:12px;width:auto">${VIEW_LV.map(([v,l])=>`<option value="${v}" ${(s.view_level||'scope')===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<span class="tag pri" style="font-size:13px">${esc(s.name)}</span>${s.active?'':'<div class="hint">ไม่ใช้งาน</div>'}<div class="hint" style="font-size:11.5px;font-weight:400">👁 เห็น: ${esc((VIEW_LV.find(x=>x[0]===(s.view_level||'scope'))||[0,'ตามที่มอบ'])[1])}</div>`}</th>`).join('')}${sup?'<th><button class="btn sm" id="fAddRole">＋ ขั้นอนุมัติ</button></th>':''}</tr></thead><tbody>
@@ -1167,34 +1170,50 @@ function rFlow(){
     <div style="margin-top:10px;line-height:1.9">เส้นทางอนุมัติ: ${flowTxt}</div><div class="hint" style="margin-top:6px">👁 <b>ระดับที่เห็นข้อมูล</b>: ผู้ที่ถูกมอบชื่อในขั้นใดจะเห็นพนักงานตามระดับที่ตั้งไว้ใต้ชื่อขั้นนั้น เช่น ขั้นผจก.ฝ่าย = ทั้งฝ่ายของตน · ขั้นผจก.สายงาน = ทุกฝ่ายภายใต้สายงาน · ขั้น C-Level = ทั้งกลุ่มงาน · "ตามที่มอบ" = เฉพาะหน่วยงานของช่องที่ถูกมอบ — มีผลกับการ<b>ดูข้อมูล</b>เท่านั้น ส่วนการอนุมัติ/เสนอชื่อยังตามช่อง (หน่วยงาน × ขั้น) ที่มอบ</div></div>`;
   $('#fvAll').onchange=e=>{FLOW_VIEW.all=e.target.checked;rFlow()};if($('#fvG'))$('#fvG').onchange=e=>{FLOW_VIEW.group=e.target.value;rFlow()};if($('#fvS'))$('#fvS').onchange=e=>{FLOW_VIEW.sec=e.target.checked;rFlow()};
   /* เลือกหน่วยงาน (ซ้ายมือ): กลุ่มงาน › สายงาน › ฝ่าย › แผนก ตามโครงสร้างจริง พร้อมจำนวนพนักงาน */
-  if(sup){const AR=k=>document.querySelector(`[data-ar="${k}"]`),arHd=$('#arHd');
-    const cnt=c=>db.emps.filter(e=>empInUnit(e,orgUnder(c))).length;
-    const opt=(arr,all)=>`<option value="">${all}</option>`+arr.map(u=>`<option value="${esc(u.c)}">${esc(u.n)} · ${cnt(u.c)} คน</option>`).join('');
-    /* สถานะการเลือกปัจจุบัน: ปกติ = หน่วยงาน/แผนกเดียว · โหมด "ไม่นับรวม" = หน่วยงานฐาน ยกเว้นแผนกที่ติ๊ก */
-    const curSel=()=>{const g=AR('group').value,l=AR('line').value,d=AR('dept').value,ex=$('#arEx').checked,sel=[...AR('section').selectedOptions].map(o=>o.value).filter(Boolean);
-      const base=d?'unit:'+d:l?'unit:'+l:g?'unit:'+g:'',bu=orgOf(d)||orgOf(l)||orgOf(g);
-      if(ex){if(!base||!sel.length)return {key:'',label:bu?bu.n:'',n:0,exTxt:''};const bn=cnt(bu.c),exN=sel.reduce((s,q)=>{const [dc,nm]=q.split('|');return s+db.emps.filter(e=>e.deptCode===dc&&e.section===nm&&empInUnit(e,orgUnder(bu.c))).length},0);
-        return {key:base+'!'+sel.slice().sort().join(','),label:bu.n,n:Math.max(0,bn-exN),exTxt:sel.map(q=>q.split('|')[1]).join(', ')}}
-      const sc=sel[0];if(sc){const [dc,nm]=sc.split('|');return {key:'section:'+sc,label:nm,n:db.emps.filter(e=>e.deptCode===dc&&e.section===nm).length,exTxt:''}}
-      return base?{key:base,label:bu.n,n:cnt(bu.c),exTxt:''}:{key:'',label:'',n:0,exTxt:''}};
-    const build=who=>{const g=AR('group').value;
-      if(!who||who==='group'){const ls=ORG.filter(u=>u.t==='line'&&(!g||u.p===g)),k=AR('line').value;AR('line').innerHTML=opt(ls,'— ทุกสายงาน —');if(ls.some(u=>u.c===k))AR('line').value=k}
-      const l=AR('line').value,root=l||g,set=root?orgUnder(root):null;
-      if(!who||who==='group'||who==='line'){const ds=ORG.filter(u=>u.t==='dept'&&(!set||set.has(u.c))),k=AR('dept').value;AR('dept').innerHTML=opt(ds,'— ทุกฝ่าย —');if(ds.some(u=>u.c===k))AR('dept').value=k}
-      const d=AR('dept').value,r2=d||l||g,set2=r2?orgUnder(r2):null,ex=$('#arEx').checked;
-      const secs=[...new Set(db.emps.filter(e=>empInUnit(e,set2)&&e.section&&(!d||e.deptCode===d)).map(e=>e.deptCode+'|'+e.section))].sort((a,b)=>a.split('|')[1].localeCompare(b.split('|')[1],'th')),ks=[...AR('section').selectedOptions].map(o=>o.value).filter(Boolean);
-      AR('section').multiple=ex;AR('section').size=ex?6:1;
-      AR('section').innerHTML=(ex?'':'<option value="">— ทุกแผนก —</option>')+secs.map(s=>{const [dc,nm]=s.split('|');return `<option value="${esc(s)}">${esc(nm)}${d?'':' ('+esc((orgOf(dc)||{}).n||dc)+')'} · ${db.emps.filter(e=>e.deptCode===dc&&e.section===nm&&empInUnit(e,set2)).length} คน</option>`}).join('');
-      [...AR('section').options].forEach(o=>{o.selected=ks.includes(o.value)});
-      const cur=curSel();
-      arHd.innerHTML=cur.key?`หน่วยงานที่เลือก: <b>${esc(cur.label)}</b>${cur.exTxt?` <span class="tag warn">ไม่รวมแผนก</span> ${esc(cur.exTxt)}`:''} — พนักงานสังกัด <b style="color:var(--pri)">${cur.n} คน</b>`:(ex?'โหมด "ไม่นับรวม": เลือกกลุ่มงาน/สายงาน/ฝ่าย แล้วติ๊กแผนกที่ไม่ต้องการนับรวม':'เลือกอย่างน้อย 1 ระดับ แล้วกด ＋ เพิ่มแถว')};
-    AR('group').innerHTML=opt(ORG.filter(u=>u.t==='group'),'— ทุกกลุ่มงาน —');
-    AR('group').onchange=()=>build('group');AR('line').onchange=()=>build('line');AR('dept').onchange=()=>build('dept');AR('section').onchange=()=>build('section');build();
-    $('#arEx').onchange=()=>build('section');
-    $('#arAdd').onclick=()=>{const cur=curSel(),key=cur.key;
-      if(!key)return alert($('#arEx').checked?'โหมด "ไม่นับรวม": เลือกกลุ่มงาน/สายงาน/ฝ่าย และติ๊กแผนกที่ไม่ต้องการนับรวมอย่างน้อย 1 แผนก':'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 ระดับ');
-      const bk=key.includes('!')?key.slice(0,key.indexOf('!')):key;
-      if(!allNodes.some(x=>x.key===bk))return alert('ไม่พบหน่วยงานนี้ในโครงสร้าง');drafts.add(key);rFlow();setTimeout(()=>{const r=[...document.querySelectorAll('#v-flow tbody tr')].find(t=>t.querySelector(`[data-pick$="|${key.includes('!')?'x:'+key:(allNodes.find(x=>x.key===key)||{}).v}"]`));if(r)r.scrollIntoView({behavior:'smooth',block:'center'})},50)};
+  if(sup){const PK=FLOW_VIEW.pk||(FLOW_VIEW.pk={group:[],line:[],dept:[],section:[],ex:false,open:''}),arHd=$('#arHd'),abox=$('#arBox'),MSF={};
+    const cnt=c=>db.emps.filter(e=>empInUnit(e,orgUnder(c))).length,pn=c=>(orgOf(c)||{}).n||'';
+    const PL={group:'กลุ่มงาน',line:'สายงาน / สำนัก',dept:'ฝ่าย',section:'แผนก'},KS=['group','line','dept','section'];
+    const under=roots=>roots.length?new Set(roots.flatMap(r=>[...orgUnder(r)])):null;
+    /* รายการตัวเลือกของแต่ละระดับ — อ้างอิงจากโครงสร้าง/พนักงานที่นำเข้าล่าสุด (ตามที่เลือกในระดับบน) */
+    const optsOf=k=>{const G=PK.group,L=PK.line,Dp=PK.dept;let o;
+      if(k==='group')o=ORG.filter(u=>u.t==='group').map(u=>({v:u.c,label:u.n,p:'',n:cnt(u.c)}));
+      else if(k==='line')o=ORG.filter(u=>u.t==='line'&&(!G.length||G.includes(u.p))).map(u=>({v:u.c,label:u.n,p:pn(u.p),n:cnt(u.c)}));
+      else if(k==='dept'){const s=under(L.length?L:G);o=ORG.filter(u=>u.t==='dept'&&(!s||s.has(u.c))).map(u=>({v:u.c,label:u.n,p:pn(u.p),n:cnt(u.c)}))}
+      else{const s=under(Dp.length?Dp:L.length?L:G),m=new Map();db.emps.filter(e=>e.section&&empInUnit(e,s)&&(!Dp.length||Dp.includes(e.deptCode))).forEach(e=>{const v=e.deptCode+'|'+e.section;if(!m.has(v))m.set(v,{v,label:e.section,p:pn(e.deptCode)||e.dept||'',n:0});m.get(v).n++});o=[...m.values()]}
+      return o.sort((a,b)=>a.p.localeCompare(b.p,'th')||a.label.localeCompare(b.label,'th'))};
+    /* แถวที่จะเพิ่ม: ระดับล่างสุดที่เลือก · โหมด "ไม่นับรวม" = หน่วยงานฐาน 1 หน่วย ยกเว้นแผนกที่ติ๊ก */
+    const targets=()=>{
+      if(PK.ex){const base=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;if(base.length!==1||!PK.section.length)return {rows:[],msg:'โหมด "ไม่นับรวม": เลือกหน่วยงานฐานหน่วยเดียว (กลุ่มงาน/สายงาน/ฝ่าย) และติ๊กแผนกที่ไม่ต้องการนับรวมอย่างน้อย 1 แผนก'};
+        const bu=orgOf(base[0]),exN=PK.section.reduce((s,q)=>{const [dc,nm]=q.split('|');return s+db.emps.filter(e=>e.deptCode===dc&&e.section===nm&&empInUnit(e,orgUnder(bu.c))).length},0);
+        return {rows:[{key:'unit:'+bu.c+'!'+PK.section.slice().sort().join(','),label:bu.n+' (ไม่รวม '+PK.section.map(q=>q.split('|')[1]).join(', ')+')',n:Math.max(0,cnt(bu.c)-exN)}]}}
+      if(PK.section.length)return {rows:PK.section.map(q=>{const [dc,nm]=q.split('|');return {key:'section:'+q,label:nm,n:db.emps.filter(e=>e.deptCode===dc&&e.section===nm).length}})};
+      const lv=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;
+      return {rows:lv.map(c=>({key:'unit:'+c,label:pn(c),n:cnt(c)})),msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};
+    const draw=()=>{
+      const bx=k=>{const O=optsOf(k),sel=PK[k];MSF[k]=O;const on=o=>sel.includes(o.v),nOn=O.filter(on).length,allOn=O.length&&nOn===O.length,
+        sum=!sel.length?'— ทุก'+PL[k]+' —':sel.length===1?(O.find(on)||{label:sel[0]}).label:`เลือก ${sel.length} รายการ`;
+        const groups=[];O.forEach((o,i)=>{let g=groups.find(x=>x.p===o.p);if(!g){g={p:o.p,items:[]};groups.push(g)}g.items.push(i)});
+        const body=groups.map((g,gi)=>`${g.p?`<label class="msi msg"><input type="checkbox" class="msck" data-fg="${k}" data-gp="${gi}"${g.items.every(i=>on(O[i]))?' checked':''}> <b>${esc(g.p)}</b> <span class="hint">(${g.items.length})</span></label>`:''}${g.items.map(i=>`<label class="msi" style="${g.p?'padding-left:30px':''}"><input type="checkbox" class="msck" data-fv="${k}" data-i="${i}"${on(O[i])?' checked':''}> ${esc(O[i].label)} <span class="hint">(${O[i].n} คน)</span></label>`).join('')}`).join('');
+        return `<div class="msel" style="position:relative;flex:1;min-width:190px"><label>${PL[k]}</label><button type="button" class="msb" data-fo="${k}"><span>${esc(sum)}</span><span style="opacity:.6">▾</span></button>
+          <div class="msp${PK.open===k?'':' hide'}"><label class="msi" style="border-bottom:1px solid var(--line);font-weight:700"><input type="checkbox" class="msck" data-fa="${k}"${allOn?' checked':''}> เลือกทั้งหมด</label>${body||'<div class="hint" style="padding:8px 12px">ไม่มีรายการ</div>'}</div></div>`};
+      const T=targets(),tot=T.rows.reduce((s,r)=>s+r.n,0);
+      abox.innerHTML=`<div class="row" style="align-items:flex-end">${KS.map(bx).join('')}<div style="flex:0 0 auto;min-width:230px"><label class="chk" style="margin:0 0 8px"><input type="checkbox" id="arEx"${PK.ex?' checked':''}><span>ไม่นับรวมแผนกที่เลือก <span class="hint">(เลือกได้หลายแผนก)</span></span></label><button class="btn pri" id="arAdd">＋ เพิ่มแถว${T.rows.length>1?' ('+T.rows.length+')':''}</button></div></div>`;
+      arHd.innerHTML=T.rows.length?`หน่วยงานที่เลือก: <b>${esc(T.rows.slice(0,4).map(r=>r.label).join(' · '))}${T.rows.length>4?' +'+(T.rows.length-4):''}</b> — พนักงานสังกัด <b style="color:var(--pri)">${tot} คน</b>${PK.ex?' <span class="tag warn">ไม่รวมแผนก</span>':''}`:(PK.ex?'โหมด "ไม่นับรวม": เลือกหน่วยงานฐานหน่วยเดียว แล้วติ๊กแผนกที่ไม่ต้องการนับรวม':'ติ๊กเลือกอย่างน้อย 1 รายการ (ระดับล่างสุดที่เลือกคือแถวที่จะเพิ่ม) แล้วกด ＋ เพิ่มแถว');
+      const ab=$('#arAdd');if(ab)ab.onclick=()=>{const T2=targets();if(!T2.rows.length)return alert(T2.msg||'เลือกหน่วยงานก่อน');
+        const bad=T2.rows.filter(r=>{const k=r.key,bk=k.includes('!')?k.slice(0,k.indexOf('!')):k;return !allNodes.some(x=>x.key===bk)});
+        if(bad.length&&bad.length===T2.rows.length)return alert('ไม่พบหน่วยงานนี้ในโครงสร้าง');
+        T2.rows.filter(r=>!bad.includes(r)).forEach(r=>drafts.add(r.key));const first=T2.rows[0].key;rFlow();
+        setTimeout(()=>{const r=[...document.querySelectorAll('#v-flow tbody tr')].find(t=>t.querySelector(`[data-pick$="|${first.includes('!')?'x:'+first:(allNodes.find(x=>x.key===first)||{}).v}"]`));if(r)r.scrollIntoView({behavior:'smooth',block:'center'})},50)}};
+    const prune=k=>{let go=false;KS.forEach(x=>{if(go&&PK[x].length){const ok=new Set(optsOf(x).map(o=>o.v));PK[x]=PK[x].filter(v=>ok.has(v))}if(x===k)go=true})};
+    abox.onclick=e=>{const b=e.target.closest('[data-fo]');if(!b)return;const k=b.getAttribute('data-fo');PK.open=PK.open===k?'':k;abox.querySelectorAll('.msp').forEach(p=>p.classList.add('hide'));if(PK.open){const p=b.parentElement.querySelector('.msp');if(p)p.classList.remove('hide')}};
+    abox.onchange=e=>{const t=e.target,run=k=>{prune(k);const p=abox.querySelector('.msp:not(.hide)'),st=p?p.scrollTop:0;draw();const np=abox.querySelector('.msp:not(.hide)');if(np&&st)np.scrollTop=st};
+      if(t.id==='arEx'){PK.ex=t.checked;draw();return}
+      if(t.dataset.fa){const k=t.dataset.fa;PK[k]=t.checked?(MSF[k]||[]).map(o=>o.v):[];run(k)}
+      else if(t.dataset.fv||t.dataset.fg){const k=t.dataset.fv||t.dataset.fg,O=MSF[k]||[],cur=new Set(PK[k]);
+        const idx=t.dataset.fv?[+t.dataset.i]:O.map((o,i)=>i).filter(i=>O[i].p===[...new Set(O.map(o=>o.p))][+t.dataset.gp]);
+        idx.forEach(i=>t.checked?cur.add(O[i].v):cur.delete(O[i].v));PK[k]=[...cur];run(k)}};
+    if(!window.__msFlowOn){window.__msFlowOn=1;document.addEventListener('click',ev=>{if(ev.target.closest('.msel'))return;const P=FLOW_VIEW.pk;if(P&&P.open){P.open='';document.querySelectorAll('#arBox .msp').forEach(p=>p.classList.add('hide'))}})}
+    draw();
     $$('#v-flow [data-rmrow]').forEach(a=>a.onclick=ev=>{ev.preventDefault();drafts.delete(a.dataset.rmrow);rFlow()})}
   if(!sup)return;
   const reload=async()=>{await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();rFlow()},fail=er=>alert('บันทึกไม่สำเร็จ: '+errTxt(er)+(/scope_key/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub54.sql)':/ord/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub55.sql)':''));
@@ -1939,12 +1958,12 @@ async function ouEmpeoRead(file){
   let arr;try{arr=JSON.parse(await file.text())}catch(_){throw new Error('อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ .json ที่ได้จากระบบ empeo')}
   if(!Array.isArray(arr)||!arr.length||arr[0].lvl==null)throw new Error('ไฟล์ไม่ใช่รายการหน่วยงานจาก empeo');
   const TY={2:'group',3:'line',4:'dept',5:'section'},ORD={group:0,line:1,dept:2,section:3},seen=new Set(),E=[];
-  arr.filter(x=>TY[x.lvl]&&x.active!==false).forEach(x=>{const t=TY[x.lvl],base=String(x.code||'').split('-')[0],key=t==='section'?'s|'+x.parent+'|'+x.name:t+'|'+base;if(seen.has(key))return;seen.add(key);E.push({eid:x.id,pid:x.parent,type:t,code:t==='section'?'':base,name:String(x.name||'').trim()})});
+  arr.filter(x=>TY[x.lvl]&&x.active!==false).forEach(x=>{const t=TY[x.lvl],raw0=String(x.code||''),base0=raw0.split('-')[0],pu=arr.find(y=>y.id===x.parent),pb=pu?String(pu.code||'').split('-')[0]:'',base=(t==='line'&&base0===pb)?raw0:base0,key=t==='section'?'s|'+x.parent+'|'+x.name:t+'|'+base;if(seen.has(key))return;seen.add(key);E.push({eid:x.id,pid:x.parent,type:t,code:t==='section'?'':base,name:String(x.name||'').trim()})});
   E.sort((a,b)=>ORD[a.type]-ORD[b.type]);
   const U=db.orgUnits||[],M=ouMap(U),un=new Map(),used=new Set(),R={add:[],ren:[],mov:[],skip:[],miss:[],file:file.name,total:E.length};
   E.forEach(e=>{
     const par=un.get(e.pid);
-    if(e.type==='line'&&par&&par.type==='group'&&par.code===e.code){un.set(e.eid,par);used.add(par.id);return}
+    
     let ex=e.type==='section'?(par&&U.find(u=>u.type==='section'&&u.parent===par.id&&u.name===e.name)):U.find(u=>u.type===e.type&&u.code===e.code);
     if(ex){un.set(e.eid,ex);used.add(ex.id);if(ex.name!==e.name)R.ren.push({u:ex,name:e.name});if(par&&ex.parent!==par.id&&e.type!=='group')R.mov.push({u:ex,parent:par.id,pname:par.name})}
     else{if(e.type!=='group'&&!par){R.skip.push(e);return}
@@ -1970,6 +1989,7 @@ async function ouEmpeoApply(){
   U=[...U,...add.values()];
   const n=await ouCommit(U,[]);OA.emp=null;ouMsg(`นำเข้าจาก empeo แล้ว — เพิ่ม ${add.size} หน่วย · เปลี่ยนชื่อ ${R.pr.size} · ย้าย ${R.pm.size}${n?` · อัปเดตสังกัดพนักงาน ${n} คน`:''}${OA.sc?` · ปรับขอบเขตผู้อนุมัติ ${OA.sc} รายการ`:''}`);render()}
 /* ---- นำเข้าพนักงานทั้งหมดจากรายงานข้อมูลพนักงานของ empeo (Employee Data Report .xlsx): เพิ่มคนที่ยังไม่มี + ยึดสังกัดตามไฟล์ (ไม่แตะข้อมูลอื่นของคนที่มีอยู่แล้ว) ---- */
+const xeLine=(c,g)=>{const raw=String(c||'').trim(),b=xeCode(raw);return b&&b===xeCode(g)&&raw!==b?raw:b};
 const xeCode=s=>{s=String(s||'').trim();return /^\d+-\d+$/.test(s)?s.split('-')[0]:s};
 const xeDate=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s||'').trim());return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
 async function ouXeRead(file){
@@ -1979,7 +1999,7 @@ async function ouXeRead(file){
   rows.forEach(r=>{const gc=xeCode(r['รหัสกลุ่มงาน']),gn=String(r['กลุ่มงาน']||'').trim();if(gc)GROUPS.c.add(gc);if(gn)GROUPS.n.add(gn)});
   const S=v=>String(v==null?'':v).trim(),have=new Map(db.emps.map(e=>[e.id,e])),R={file:file.name,total:0,add:[],org:[],same:0,miss:[],types:{}};const seen=new Set();
   rows.forEach(r=>{const id=S(r['รหัส']);if(!id||seen.has(id))return;seen.add(id);R.total++;
-    const o=normOrg({id,group:S(r['กลุ่มงาน']),groupCode:xeCode(r['รหัสกลุ่มงาน']),line:S(r['สายงาน']),lineCode:xeCode(r['รหัสสายงาน']),dept:S(r['ฝ่าย']),deptCode:xeCode(r['รหัสฝ่าย']),section:S(r['แผนก'])}),e0=have.get(id);o.payType=payNorm(S(r['ประเภทการจ้างงาน']));o.empType=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'');
+    const o=normOrg({id,group:S(r['กลุ่มงาน']),groupCode:xeCode(r['รหัสกลุ่มงาน']),line:S(r['สายงาน']),lineCode:xeLine(r['รหัสสายงาน'],r['รหัสกลุ่มงาน']),dept:S(r['ฝ่าย']),deptCode:xeCode(r['รหัสฝ่าย']),section:S(r['แผนก'])}),e0=have.get(id);o.payType=payNorm(S(r['ประเภทการจ้างงาน']));o.empType=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'');
     if(e0){if(ouDiff(e0,o)||(o.payType||'')!==(e0.payType||'')||(o.empType&&o.empType!==(e0.empType||'')))R.org.push(o);else R.same++;return}
     const lm=/Level\s*(\d+)/i.exec(S(r['ระดับ'])),first=S(r['ชื่อ']),last=S(r['นามสกุล']),typ=S(r['ประเภทพนักงาน']).replace(/^พนักงาน(?=พนักงาน|ลูกจ้าง)/,'')||'-';
     R.types[typ]=(R.types[typ]||0)+1;
