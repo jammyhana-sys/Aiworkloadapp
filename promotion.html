@@ -22,7 +22,7 @@ main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
 .card{background:var(--card);border-radius:var(--r);padding:18px;box-shadow:0 1px 3px #1f23400d;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:16px;display:flex;gap:8px;align-items:center}
 .card h2:before{content:"";width:4px;height:16px;border-radius:2px;background:linear-gradient(var(--pri),var(--pri2))}
-.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .kpi{border-radius:var(--r);padding:16px;background:#fff;box-shadow:0 1px 3px #1f23400d}
 .kpi b{display:block;font-size:30px;line-height:1.1}.kpi span{color:var(--mut);font-size:13px}
 .btn{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
@@ -581,26 +581,72 @@ $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)}
 function render(){({dash:rDash,emps:rEmps,noms:rNoms,flow:rFlow,mem:rMem,pf:rPf,reqs:rReqs,data:rData})[V.cur]()}
 const needData=()=>db.emps.length?'':`<div class="card"><div class="drop">ยังไม่มีข้อมูลพนักงาน<br><br>${FLOW.sup?`<button class="btn pri" onclick="show('data')">⚙ ไปนำเข้าไฟล์ Excel</button>`:`<span class="hint">ให้ Super Admin เป็นผู้นำเข้าข้อมูล</span>`}</div></div>`;
 
+/* ===== ภาพรวมสำหรับ Committee: กรองตามกลุ่ม/สายงาน/ฝ่าย/แผนก + แยกทุกมิติ ===== */
+const DSC={'ร่าง':'#cbd5e1','เสนอแล้ว':'#6366f1','ผ่านการพิจารณา':'#10b981','ไม่ผ่านการพิจารณา':'#ef4444','ยกเลิก':'#f59e0b'};
+const D_KEYS=[['group','กลุ่ม'],['line','สายงาน'],['dept','ฝ่าย'],['section','แผนก']];
+function dBars(rows){const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,n])=>`<div class="bar"><span class="n" style="min-width:120px">${l}</span><i style="width:${n/mx*45}%"></i><span>${n}</span></div>`).join('')||'<div class="hint">ไม่มีข้อมูล</div>'}
+function dStack(c,tot){if(!tot)return '<span class="hint">–</span>';return `<div style="display:flex;height:12px;border-radius:99px;overflow:hidden;background:#eee;min-width:120px">${STATUS.map(s=>c[s]?`<i title="${s} ${c[s]}" style="width:${c[s]/tot*100}%;background:${DSC[s]};border-radius:0;height:12px"></i>`:'').join('')}</div>`}
 function rDash(){
   const el=$('#v-dash');if(!db.emps.length){el.innerHTML=needData();return}
-  const ev=new Map(db.emps.map(e=>[e.id,evalEmp(e)])),pass=db.emps.filter(e=>ev.get(e.id).pass);
-  const act=db.noms.filter(n=>n.status!=='ยกเลิก');
-  const byLv={};db.emps.forEach(e=>{(byLv[e.level]=byLv[e.level]||{n:0,p:0,m:0}).n++;if(ev.get(e.id).pass)byLv[e.level].p++});
+  const D=V.dash=V.dash||{dim:'group',f:{group:'',line:'',dept:'',section:''}},F=D.f;
+  const inF=(e,upto)=>{for(const[k]of D_KEYS){if(k===upto)break;if(F[k]&&e[k]!==F[k])return false}return true};
+  const opts=k=>[...new Set(db.emps.filter(e=>inF(e,k)&&e[k]).map(e=>e[k]))].sort((a,b)=>a.localeCompare(b,'th'));
+  const emps=db.emps.filter(e=>D_KEYS.every(([k])=>!F[k]||e[k]===F[k])),ids=new Set(emps.map(e=>e.id));
+  const ev=new Map(emps.map(e=>[e.id,evalEmp(e)])),passN=emps.filter(e=>ev.get(e.id).pass).length;
+  const noms=db.noms.filter(n=>ids.has(n.empId)),act=noms.filter(n=>n.status!=='ยกเลิก');
+  const stc={};STATUS.forEach(s=>stc[s]=noms.filter(n=>n.status===s).length);
+  const sent=act.filter(n=>n.status!=='ร่าง').length;
+  const pct=(a,b)=>b?Math.round(a/b*100):0;
+  const PQ=new Map(act.map(n=>{let p=0;try{p=pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct||0}catch(_){}return[n.id,p]}));
+  /* Level */
+  const byLv={};emps.forEach(e=>{(byLv[e.level]=byLv[e.level]||{n:0,p:0,m:0}).n++;if(ev.get(e.id).pass)byLv[e.level].p++});
   act.forEach(n=>{const e=empOf(n.empId);if(e)(byLv[e.level]=byLv[e.level]||{n:0,p:0,m:0}).m++});
   const mx=Math.max(...Object.values(byLv).map(x=>x.n),1);
-  const byDept={};act.forEach(n=>{const e=empOf(n.empId);if(e)byDept[e.dept||'-']=(byDept[e.dept||'-']||0)+1});
-  const stc={};STATUS.forEach(s=>stc[s]=db.noms.filter(n=>n.status===s).length);
-  el.innerHTML=`<div class="grid g4" style="margin-bottom:16px">
-    <div class="kpi"><span>พนักงานทั้งหมด</span><b>${db.emps.length}</b></div>
-    <div class="kpi"><span>ผ่านเกณฑ์เบื้องต้น</span><b style="color:var(--ok)">${pass.length}</b><span>${Math.round(pass.length/db.emps.length*100)}% ของทั้งหมด</span></div>
-    <div class="kpi"><span>ถูกเสนอชื่อ (ไม่รวมยกเลิก)</span><b style="color:var(--pri)">${act.length}</b></div>
-    <div class="kpi"><span>ผ่านการพิจารณาแล้ว</span><b style="color:var(--ok)">${stc['ผ่านการพิจารณา']}</b></div></div>
-  <div class="grid g2"><div class="card"><h2>จำนวนพนักงานแต่ละ Level</h2>
-    ${Object.keys(byLv).map(Number).sort((a,b)=>b-a).map(l=>{const x=byLv[l];return `<div class="bar"><span class="n">Level ${l}</span><i style="width:${x.n/mx*60}%"></i><span>${x.n}</span><span class="hint">ผ่านเกณฑ์ ${x.p}${x.m?` · <b style="color:#c2339a">เสนอ ${x.m}</b>`:''}</span></div>`}).join('')}</div>
-    <div class="card"><h2>สถานะการเสนอชื่อ</h2>${STATUS.map(s=>`<div class="bar"><span class="n"><span class="tag ${STCLS[s]}">${s}</span></span><i class="b2" style="width:${stc[s]/Math.max(1,...Object.values(stc))*55}%"></i><span>${stc[s]}</span></div>`).join('')}
-    <h2 style="margin-top:20px">เสนอชื่อแยกตามฝ่าย</h2>${Object.entries(byDept).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([d,n])=>`<div class="bar"><span class="n" style="min-width:200px">${esc(d)}</span><i style="width:${n*14}px"></i><span>${n}</span></div>`).join('')||'<div class="hint">ยังไม่มีการเสนอชื่อ</div>'}</div></div>
+  /* ตารางตามหน่วยงาน */
+  const dim=D.dim,dimLbl=(D_KEYS.find(k=>k[0]===dim)||[])[1]||'',pIdx=D_KEYS.findIndex(k=>k[0]===dim)-1,pKey=pIdx>=0?D_KEYS[pIdx][0]:'';
+  const U={};emps.forEach(e=>{const k=e[dim]||'(ไม่ระบุ)';const u=U[k]=U[k]||{n:0,p:0,m:0,st:{},ps:0,pn:0,par:pKey?(e[pKey]||''):''};u.n++;if(ev.get(e.id).pass)u.p++});
+  noms.forEach(n=>{const e=empOf(n.empId);if(!e)return;const k=e[dim]||'(ไม่ระบุ)',u=U[k];if(!u)return;u.st[n.status]=(u.st[n.status]||0)+1;if(n.status!=='ยกเลิก'){u.m++;u.ps+=PQ.get(n.id)||0;u.pn++}});
+  const rows=Object.entries(U).sort((a,b)=>b[1].m-a[1].m||b[1].n-a[1].n);
+  const tr=([k,u])=>`<tr><td>${esc(k)}${u.par?`<div class="hint">${esc(u.par)}</div>`:''}</td><td style="text-align:right">${u.n}</td><td style="text-align:right">${u.p} <span class="hint">(${pct(u.p,u.n)}%)</span></td><td style="text-align:right"><b style="color:#c2339a">${u.m}</b> <span class="hint">(${pct(u.m,u.n)}%)</span></td><td>${dStack(u.st,Object.values(u.st).reduce((a,b)=>a+b,0))}</td><td style="text-align:right">${u.st['ร่าง']||0}</td><td style="text-align:right">${u.st['เสนอแล้ว']||0}</td><td style="text-align:right;color:var(--ok)"><b>${u.st['ผ่านการพิจารณา']||0}</b></td><td style="text-align:right">${u.st['ไม่ผ่านการพิจารณา']||0}</td><td style="text-align:right">${u.pn?Math.round(u.ps/u.pn)+'%':'–'}</td></tr>`;
+  const tot={n:emps.length,p:passN,m:act.length,pn:act.length,ps:[...PQ.values()].reduce((a,b)=>a+b,0)};
+  /* ประเภท / ขั้นที่ค้าง / Level เป้าหมาย */
+  const pfOnly=act.filter(n=>n.portfolioOnly).length,spec=act.filter(n=>n.special&&!n.portfolioOnly).length,norm=act.length-pfOnly-spec;
+  const wait={};act.filter(n=>n.status==='เสนอแล้ว').forEach(n=>{const k='ขั้นที่ '+(n.step||1);wait[k]=(wait[k]||0)+1});
+  const toLv={};act.filter(n=>!n.portfolioOnly&&n.toLevel!==''&&n.toLevel!=null).forEach(n=>{const k='Level '+n.toLevel;toLv[k]=(toLv[k]||0)+1});
+  const fun=[['พนักงานทั้งหมด',emps.length,'#94a3b8'],['ผ่านเกณฑ์เบื้องต้น',passN,'#10b981'],['ถูกเสนอชื่อ',act.length,'#c2339a'],['ส่งเข้ากระบวนการอนุมัติแล้ว',sent,'#6366f1'],['ผ่านการพิจารณา',stc['ผ่านการพิจารณา'],'#059669']];
+  const fmx=Math.max(1,fun[0][1]);
+  const sel=([k,l])=>`<div style="flex:1;min-width:150px"><label>${l}</label><select data-dF="${k}"><option value="">ทั้งหมด</option>${opts(k).map(o=>`<option${F[k]===o?' selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`;
+  const filt=D_KEYS.some(([k])=>F[k]);
+  el.innerHTML=`<div class="card noprint" style="margin-bottom:16px"><div class="row" style="align-items:flex-end">${D_KEYS.map(sel).join('')}<div style="flex:0"><button class="btn sm" data-dReset="1"${filt?'':' disabled'}>ล้างตัวกรอง</button></div></div>
+    ${filt?`<div class="hint" style="margin-top:8px">กำลังแสดงเฉพาะ: ${D_KEYS.filter(([k])=>F[k]).map(([k,l])=>`${l} ${esc(F[k])}`).join(' › ')} · ${emps.length} คน</div>`:''}</div>
+  <div class="grid g4" style="margin-bottom:12px">
+    <div class="kpi"><span>พนักงาน${filt?'ในขอบเขต':'ทั้งหมด'}</span><b>${emps.length}</b></div>
+    <div class="kpi"><span>ผ่านเกณฑ์เบื้องต้น</span><b style="color:var(--ok)">${passN}</b><span>${pct(passN,emps.length)}% ของพนักงาน</span></div>
+    <div class="kpi"><span>ถูกเสนอชื่อ (ไม่รวมยกเลิก)</span><b style="color:var(--pri)">${act.length}</b><span>${pct(act.length,emps.length)}% ของพนักงาน</span></div>
+    <div class="kpi"><span>ผ่านการพิจารณาแล้ว</span><b style="color:var(--ok)">${stc['ผ่านการพิจารณา']}</b><span>${pct(stc['ผ่านการพิจารณา'],act.length)}% ของที่ถูกเสนอ</span></div></div>
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="kpi"><span>ร่าง (ยังไม่ส่ง)</span><b>${stc['ร่าง']}</b></div>
+    <div class="kpi"><span>อยู่ระหว่างพิจารณา</span><b style="color:#6366f1">${stc['เสนอแล้ว']}</b></div>
+    <div class="kpi"><span>ไม่ผ่านการพิจารณา</span><b style="color:var(--bad)">${stc['ไม่ผ่านการพิจารณา']}</b></div>
+    <div class="kpi"><span>ยกเลิก</span><b style="color:var(--warn)">${stc['ยกเลิก']}</b></div></div>
+  <div class="grid g2"><div class="card"><h2>ภาพรวมกระบวนการ (Funnel)</h2>
+    ${fun.map(([l,n,c])=>`<div class="bar"><span class="n" style="min-width:190px">${l}</span><i style="width:${n/fmx*45}%;background:${c}"></i><span>${n}</span><span class="hint">${pct(n,emps.length)}%</span></div>`).join('')}
+    <h2 style="margin-top:20px">สถานะการเสนอชื่อ</h2>${STATUS.map(s=>`<div class="bar"><span class="n"><span class="tag ${STCLS[s]}">${s}</span></span><i class="b2" style="width:${stc[s]/Math.max(1,...Object.values(stc))*50}%"></i><span>${stc[s]}</span></div>`).join('')}</div>
+    <div class="card"><h2>จำนวนพนักงานแต่ละ Level</h2>
+    ${Object.keys(byLv).map(Number).sort((a,b)=>b-a).map(l=>{const x=byLv[l];return `<div class="bar"><span class="n">Level ${l}</span><i style="width:${x.n/mx*60}%"></i><span>${x.n}</span><span class="hint">ผ่านเกณฑ์ ${x.p}${x.m?` · <b style="color:#c2339a">เสนอ ${x.m}</b>`:''}</span></div>`}).join('')}</div></div>
+  <div class="card" style="margin-top:16px"><h2>แยกตาม${dimLbl}</h2>
+    <div class="row noprint" style="gap:8px;margin-bottom:10px">${D_KEYS.map(([k,l])=>`<button class="btn${k===dim?' pri':''} sm" data-dDim="${k}">${l}</button>`).join('')}</div>
+    <div class="scroll"><table><thead><tr><th>${dimLbl}</th><th style="text-align:right">พนักงาน</th><th style="text-align:right">ผ่านเกณฑ์</th><th style="text-align:right">ถูกเสนอ</th><th>สัดส่วนสถานะ</th><th style="text-align:right">ร่าง</th><th style="text-align:right">รออนุมัติ</th><th style="text-align:right">ผ่าน</th><th style="text-align:right">ไม่ผ่าน</th><th style="text-align:right">Portfolio เฉลี่ย</th></tr></thead>
+    <tbody>${rows.map(tr).join('')}<tr style="font-weight:700;background:#f6f4ff"><td>รวม</td><td style="text-align:right">${tot.n}</td><td style="text-align:right">${tot.p}</td><td style="text-align:right">${tot.m}</td><td></td><td style="text-align:right">${stc['ร่าง']}</td><td style="text-align:right">${stc['เสนอแล้ว']}</td><td style="text-align:right">${stc['ผ่านการพิจารณา']}</td><td style="text-align:right">${stc['ไม่ผ่านการพิจารณา']}</td><td style="text-align:right">${tot.pn?Math.round(tot.ps/tot.pn)+'%':'–'}</td></tr></tbody></table></div>
+    <div class="hint" style="margin-top:8px">แถบสี: ${STATUS.map(s=>`<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${DSC[s]};margin:0 4px 0 10px"></span>${s}`).join('')}</div></div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card"><h2>ประเภทการเสนอ</h2>${dBars([['ปรับตำแหน่งปกติ',norm],['กรณีพิเศษ',spec],['เสนอผลงาน (Portfolio)',pfOnly]])}</div>
+    <div class="card"><h2>รออนุมัติอยู่ที่ขั้นไหน</h2>${dBars(Object.entries(wait).sort())}</div>
+    <div class="card"><h2>เสนอปรับไปยัง Level</h2>${dBars(Object.entries(toLv).sort((a,b)=>parseInt(b[0].slice(6))-parseInt(a[0].slice(6))))}</div></div>
   ${pfDash()}
   <div class="hint">เกณฑ์เบื้องต้นตอนนี้: เกรดเฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด ≥ ${db.cfg.minAvg} · ไม่มีเกรดต่ำกว่า ${db.cfg.minGrade} (B- = 2.7) · อายุงานในตำแหน่ง ≥ ${minPosY(db.cfg)} ปี (ทุกระดับ) — ปรับเกณฑ์อื่นได้ที่เมนู นำเข้า / ตั้งค่า</div>`;
+  el.onchange=e=>{const s=e.target.closest('[data-df]');if(!s)return;const k=s.getAttribute('data-df');F[k]=s.value;let after=false;D_KEYS.forEach(([x])=>{if(after)F[x]='';if(x===k)after=true});rDash()};
+  el.onclick=e=>{const b=e.target.closest('[data-ddim],[data-dreset]');if(!b)return;if(b.hasAttribute('data-ddim'))D.dim=b.getAttribute('data-ddim');else D_KEYS.forEach(([x])=>F[x]='');rDash()};
 }
 
 function filteredEmps(){
