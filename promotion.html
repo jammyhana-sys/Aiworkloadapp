@@ -1197,15 +1197,23 @@ function flowEditUnit(x){
   openOrgAdmin();OA.tab='tree';OA.edit=u.id;OA.add='';OA.msg='';ouRender()}
 async function flowDeleteRow(x,reload){
   if(!x)return;const mine=(db.approvers||[]).filter(a=>(a.scope_key||apKey(a.scope))===x.key);
-  if(!confirm(`ลบแถว "${x.label}" ออกจากตาราง Flow?`+(mine.length?`\nจะเอาผู้อนุมัติที่ผูกกับแถวนี้ออก ${mine.length} รายการ`:'')))return;
+  const u=x.excl?null:flowUnitOf(x),U=Array.isArray(db.orgUnits)?db.orgUnits:[],kids=u?U.filter(k=>k.parent===u.id):[],nEmp=x.n||0,TL={group:'กลุ่มงาน',line:'สายงาน',dept:'ฝ่าย',section:'แผนก'};
+  if(u&&!u.parent&&nEmp)return alert(`ลบกลุ่มงาน "${u.name}" ไม่ได้ — ยังมีพนักงาน ${nEmp} คนสังกัดอยู่ (ย้ายพนักงานไปกลุ่มงานอื่นก่อนที่ จัดการโครงสร้างองค์กร)`);
+  let msg=`ลบแถว "${x.label}" ออกจากตาราง Flow?`;
+  if(mine.length)msg+=`\n• เอาผู้อนุมัติที่ผูกกับแถวนี้ออก ${mine.length} รายการ`;
+  if(u)msg+=`\n• ลบ${TL[u.type]||'หน่วยงาน'}นี้ออกจากโครงสร้างองค์กรด้วย`+(kids.length?`\n• หน่วยย่อย ${kids.length} หน่วย ย้ายขึ้นไปอยู่ใต้หน่วยแม่`:'')+(nEmp?`\n• พนักงาน ${nEmp} คน ไม่ถูกลบ — ถูกย้ายไปอยู่ที่หน่วยแม่ (ช่อง${TL[u.type]}ว่าง)`:'');
+  else msg+=`\n(ไม่พบหน่วยงานนี้ในฐานข้อมูลโครงสร้าง จึงเอาเฉพาะผู้อนุมัติออก)`;
+  if(!confirm(msg))return;
   try{
     if(mine.length){const r=await sb.from('promo_flow_approvers').delete().eq('scope_key',x.key);if(r.error)throw r.error}
     if(FLOW_VIEW.drafts)FLOW_VIEW.drafts.delete(x.key);
-    const u=x.excl?null:flowUnitOf(x);
-    if(u){const kids=db.orgUnits.some(k=>k.parent===u.id);
-      if(!kids&&!(x.n>0)&&confirm(`หน่วยงาน "${u.name}" ไม่มีพนักงานและไม่มีหน่วยย่อย — ลบออกจากโครงสร้างองค์กรด้วยหรือไม่?`)){await ouSaveUnits(db.orgUnits.filter(k=>k.id!==u.id),[u.id]);db.orgUnits=db.orgUnits.filter(k=>k.id!==u.id);await orgAfterChange()}}
-    await reload()}catch(er){alert('ลบไม่สำเร็จ: '+errTxt(er))}}
-function rFlow(){
+    let n=0;
+    if(u){const par=u.parent||'',newU=U.filter(k=>k.id!==u.id).map(k=>k.parent===u.id?{...k,parent:par}:k);
+      n=await ouCommit(newU,[u.id],new Map([[u.id,par]]));await orgAfterChange()}
+    await reload();
+    if(u)alert(`ลบแล้ว${n?` — ย้ายพนักงาน ${n} คนไปอยู่ที่หน่วยแม่`:''}`);
+    else if(FLOW_VIEW.all)alert('เอาผู้อนุมัติของแถวนี้ออกแล้ว — แถวยังแสดงเพราะติ๊ก "แสดงทุกหน่วยงานตามโครงสร้าง" อยู่');
+  }catch(er){alert('ลบไม่สำเร็จ: '+errTxt(er))}}function rFlow(){
   const el=$('#v-flow'),sup=FLOW.sup,steps=(db.steps||[]).slice().sort(stepSort),act=steps.filter(s=>s.active),apps=db.approvers||[];
   if(!FLOW.ready){el.innerHTML='<div class="card"><div class="hint">ยังไม่ได้ติดตั้ง Flow อนุมัติ — รัน supabase_update_hub51.sql ใน Supabase SQL Editor หนึ่งครั้ง แล้วรีเฟรชหน้านี้</div></div>';return}
   const NB='\u00A0\u00A0\u00A0';
@@ -1977,9 +1985,9 @@ async function ouApplyRows(rows){
   for(let i=0;i<rows.length;i+=200){const r=await sb.rpc('promo_org_apply_rows',{p_rows:rows.slice(i,i+200)});if(r.error)throw r.error}
   rows.forEach(r=>{const e=empOf(r.id);if(e)Object.assign(e,r)});return rows.length}
 /* บันทึกการแก้หน่วยงาน แล้วคำนวณสังกัดพนักงานที่ได้รับผลกระทบใหม่ทั้งหมด */
-async function ouCommit(newU,delIds){
+async function ouCommit(newU,delIds,remap){
   const oldU=db.orgUnits||[],M=ouMap(newU),rows=[];
-  db.emps.forEach(e=>{const l=ouLeafOf(e,oldU);if(!l)return;const nl=M.get(l.id);if(!nl)return;const r=ouRow(e,nl,M);if(ouDiff(e,r))rows.push(r)});
+  db.emps.forEach(e=>{const l=ouLeafOf(e,oldU);if(!l)return;const nl=M.get((remap&&remap.has(l.id)?remap.get(l.id):l.id));if(!nl)return;const r=ouRow(e,nl,M);if(ouDiff(e,r))rows.push(r)});
   await ouSaveUnits(newU,delIds);db.orgUnits=newU;
   const n=await ouApplyRows(rows);OA.sc=await orgAfterChange();return n}
 async function ouSeed(sync){
