@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Promotion · เสนอชื่อปรับตำแหน่ง</title>
+<title>Promotion · เสนอชื่อปรับ/ลดตำแหน่ง</title>
 <style>
 :root{--bg:#f3f4fb;--card:#fff;--ink:#1f2340;--mut:#6b7090;--line:#e3e5f2;--pri:#4f6df5;--pri2:#7c5cf0;--ok:#10a37f;--warn:#e8890c;--bad:#d9455f;--r:16px}
 *{box-sizing:border-box}
@@ -1334,7 +1334,8 @@ async function flowDeleteRow(x,reload){
       if(PK.section.length)return {rows:PK.section.map(q=>{const [dc,nm]=q.split('|');return {key:'section:'+q,label:nm,n:db.emps.filter(e=>e.deptCode===dc&&e.section===nm).length}})};
       const lv=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;
       const rows=[];lv.forEach(c=>{if(c.startsWith('__d:'))ORG.filter(u=>u.t==='dept'&&u.p===c.slice(4)).forEach(u=>rows.push({key:'unit:'+u.c,label:u.n,n:cnt(u.c)}));else rows.push({key:'unit:'+c,label:pn(c),n:cnt(c)})});
-      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};    const draw=()=>{
+      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};
+    const draw=()=>{
       const bx=k=>{const O=optsOf(k),sel=PK[k];MSF[k]=O;const on=o=>sel.includes(o.v),nOn=O.filter(on).length,allOn=O.length&&nOn===O.length,
         sum=!sel.length?'— ทุก'+PL[k]+' —':sel.length===1?(O.find(on)||{label:sel[0]}).label:`เลือก ${sel.length} รายการ`;
         const groups=[];O.forEach((o,i)=>{let g=groups.find(x=>x.p===o.p);if(!g){g={p:o.p,items:[]};groups.push(g)}g.items.push(i)});
