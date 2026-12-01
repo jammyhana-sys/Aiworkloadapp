@@ -1431,7 +1431,7 @@ async function rMem(){
       <td style="font-size:13px">${esc(r.email||'')} <a href="#" data-me="${esc(r.id)}" title="แก้ไขอีเมล" style="text-decoration:none">✎</a></td><td class="hint">${esc(r.dept||'')}</td>
       <td><span class="tag ${a[1]}">${a[0]}</span></td>
       <td><select data-mp="${esc(r.id)}" style="min-height:0;padding:5px 8px">${Object.entries(PERM_TH).map(([k,v])=>`<option value="${k}" ${pm===k?'selected':''}>${v}</option>`).join('')}</select>${flowAp(r.id).length?`<div class="hint" style="margin-top:4px">+ เห็นข้อมูลตาม Flow (ผู้อนุมัติ)</div>`:''}</td>
-      <td style="font-size:12.5px">${ac?`${esc(scopeTxt(ac.scope))} <a href="#" data-ms="${esc(r.id)}" style="color:var(--pri);text-decoration:none">กำหนด</a>`:'<span class="hint">—</span>'}${flowAp(r.id).map(a=>`<div class="hint" style="font-size:12px">ผู้อนุมัติ ${esc(((db.steps||[]).find(s=>s.step_no===a.step_no)||{}).name||'ขั้น '+a.step_no)}: ${esc(scopeTxt(a.scope))}</div>`).join('')}</td>
+      <td style="font-size:12.5px">${ac?`${esc(scopeTxt(ac.scope))} <a href="#" data-ms="${esc(r.id)}" style="color:var(--pri);text-decoration:none">กำหนด</a>${ac.scope&&ac.scope.type&&ac.scope.type!=='all'?` · <a href="#" data-mr="${esc(r.id)}" style="color:var(--bad,#d33);text-decoration:none" title="ล้างขอบเขตที่ตั้งเอง กลับเป็นทั้งบริษัท">รีเซ็ต</a>`:''}`:'<span class="hint">—</span>'}${flowAp(r.id).map(a=>`<div class="hint" style="font-size:12px">ผู้อนุมัติ ${esc(((db.steps||[]).find(s=>s.step_no===a.step_no)||{}).name||'ขั้น '+a.step_no)}: ${esc(scopeTxt(a.scope))}</div>`).join('')}</td>
       <td style="white-space:nowrap">${memBtns(r,a[0])}</td></tr>`}).join('')||'<tr><td colspan="8" class="hint">ไม่พบสมาชิก</td></tr>'}</tbody></table></div></div>`;
   const rerender=()=>rMem();
   $('#mq').oninput=e=>{MEM.q=e.target.value;rerender();const i=$('#mq');i.focus();i.setSelectionRange(MEM.q.length,MEM.q.length)};$('#macc').onchange=e=>{MEM.acc=e.target.value;rerender()};$('#mperm').onchange=e=>{MEM.perm=e.target.value;rerender()};
@@ -1440,6 +1440,11 @@ async function rMem(){
       else{const cur=MEM.access.get(id),row={module:'promo',emp_id:id,perm:v,scope:cur?cur.scope:{type:'all'},granted_by:'Super Admin',granted_at:new Date().toISOString()};const u=await sb.from('module_access').upsert(row);if(u.error)throw u.error;MEM.access.set(id,row)}
       rerender()}catch(er){alert('บันทึกสิทธิ์ไม่สำเร็จ: '+errTxt(er));rerender()}});
   $$('#v-mem [data-ms]').forEach(a=>a.onclick=ev=>{ev.preventDefault();memScope(a.dataset.ms)});
+  /* รีเซ็ตขอบเขตที่ตั้งเอง (module_access.scope) → ทั้งบริษัท · คงสิทธิ์ดู/จัดการเดิม · ไม่แตะผู้อนุมัติใน Flow */
+  $$('#v-mem [data-mr]').forEach(a=>a.onclick=async ev=>{ev.preventDefault();const id=a.dataset.mr,r=MEM.rows.find(x=>x.id===id),cur=MEM.access.get(id);if(!cur)return;
+    if(!confirm(`รีเซ็ตขอบเขตข้อมูลที่ตั้งเองของ ${r.name}?\n\nขอบเขตจะกลับเป็น "ทั้งบริษัท" (เห็นพนักงานทุกคนตามสิทธิ์ ${PERM_TH[cur.perm]||cur.perm}) — สิทธิ์เดิมยังอยู่ และไม่กระทบรายการผู้อนุมัติใน Flow\nหากต้องการจำกัดใหม่ ให้กด "กำหนด"`))return;
+    const row={...cur,scope:{type:'all'},granted_by:'Super Admin',granted_at:new Date().toISOString()};
+    const u=await sb.from('module_access').upsert(row);if(u.error)return alert('รีเซ็ตไม่สำเร็จ: '+errTxt(u.error));MEM.access.set(id,row);rerender()});
   $$('#v-mem [data-me]').forEach(a=>a.onclick=async ev=>{ev.preventDefault();const id=a.dataset.me,r=MEM.rows.find(x=>x.id===id),v=prompt(`อีเมลบริษัทของ ${r.name}`,r.email||'');if(v===null)return;const em=v.trim();
     if(!/^\S+@\S+\.\S+$/.test(em))return alert('รูปแบบอีเมลไม่ถูกต้อง');if(r.user_id&&!confirm('สมาชิกคนนี้มีบัญชีแล้ว — เปลี่ยนอีเมลในรายชื่อไม่เปลี่ยนอีเมลที่ใช้ล็อกอินของบัญชีเดิม ต้องการเปลี่ยนต่อหรือไม่?'))return;
     const u=await sb.from('employees').update({email:em}).eq('id',id);if(u.error)return alert('บันทึกไม่สำเร็จ: '+errTxt(u.error));r.email=em;rerender()});
