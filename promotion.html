@@ -1319,32 +1319,7 @@ async function flowDeleteRow(x,reload){
       if(PK.section.length)return {rows:PK.section.map(q=>{const [dc,nm]=q.split('|');return {key:'section:'+q,label:nm,n:db.emps.filter(e=>e.deptCode===dc&&e.section===nm).length}})};
       const lv=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;
       const rows=[];lv.forEach(c=>{if(c.startsWith('__d:'))ORG.filter(u=>u.t==='dept'&&u.p===c.slice(4)).forEach(u=>rows.push({key:'unit:'+u.c,label:u.n,n:cnt(u.c)}));else rows.push({key:'unit:'+c,label:pn(c),n:cnt(c)})});
-      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};    /* กรองระดับตัวบุคคล (Level / รายบุคคล) เพื่อเลือกเป็นผู้อนุมัติให้แถวหน่วยงานที่เลือกด้านบนพร้อมกันหลายแถว */
-    const apDraw=()=>{const stA=steps.filter(s=>s.active);if(!PK.step||!stA.some(s=>s.step_no===+PK.step))PK.step=stA.length?String(stA[0].step_no):'';PK.ppl=PK.ppl||[];
-      const lvs=[...new Set(db.emps.map(e=>e.level))].sort((a,b)=>b-a);
-      abox.insertAdjacentHTML('beforeend',`<div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)"><b style="font-size:13.5px">👤 เลือกผู้อนุมัติรายบุคคล</b> <span class="hint">กรองด้วย Level / ค้นหาชื่อ แล้วกำหนดเป็นผู้อนุมัติให้ "แถวหน่วยงานที่เลือกด้านบน" ทีเดียว</span>
-        <div class="row" style="align-items:flex-end;margin-top:6px"><div style="flex:0 0 150px"><label>Level</label><select id="arLv"><option value="">ทุก Level</option>${lvs.map(l=>`<option value="${l}" ${String(PK.lv)===String(l)?'selected':''}>Level ${l}</option>`).join('')}</select></div>
-        <div style="flex:2;min-width:220px"><label>ค้นหารายบุคคล (รหัส / ชื่อ / ตำแหน่ง)</label><input id="arPq" type="search" value="${esc(PK.pq||'')}"></div>
-        <div style="flex:0 0 200px"><label>ขั้น / Role</label><select id="arStep">${stA.map(s=>`<option value="${s.step_no}" ${String(PK.step)===String(s.step_no)?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div></div>
-        <div class="hint" id="arPn" style="margin:6px 0"></div><div id="arPl" style="max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px;background:#fff"></div>
-        <div style="margin-top:8px"><button class="btn pri" id="arApply">✓ กำหนดเป็นผู้อนุมัติให้แถวที่เลือก</button> <span class="hint" id="arAs"></span></div></div>`);
-      const cnt=()=>{const T=targets();$('#arAs').textContent=`เลือกแล้ว ${PK.ppl.length} คน · แถวที่เลือก ${T.rows.length} แถว`};
-      const list=()=>{const q=(PK.pq||'').trim().toLowerCase(),c=db.emps.filter(e=>(!PK.lv||String(e.level)===String(PK.lv))&&(!q||(e.id+' '+e.name+' '+(e.pos||'')+' '+(e.dept||'')).toLowerCase().includes(q))).sort((a,b)=>b.level-a.level||a.id.localeCompare(b.id));
-        $('#arPn').textContent=`พบ ${c.length} คน${c.length>60?' (แสดง 60 รายการแรก — พิมพ์ค้นหาเพื่อกรอง)':''}`;
-        $('#arPl').innerHTML=c.slice(0,60).map(e=>`<label class="msi" style="display:flex;gap:8px;align-items:center;padding:3px 2px"><input type="checkbox" data-ap="${esc(e.id)}" ${PK.ppl.includes(e.id)?'checked':''}><span><b>${esc(e.name)}</b> <span class="hint">${esc(e.id)} · L${e.level} · ${esc(e.pos||'')} · ${esc(e.dept||'')}</span></span></label>`).join('')||'<div class="hint" style="padding:6px">ไม่พบ</div>';
-        $$('#arPl [data-ap]').forEach(x=>x.onchange=()=>{const i=x.dataset.ap;PK.ppl=x.checked?[...new Set([...PK.ppl,i])]:PK.ppl.filter(v=>v!==i);cnt()})};
-      $('#arLv').onchange=e=>{PK.lv=e.target.value;list()};$('#arPq').oninput=e=>{PK.pq=e.target.value;list()};$('#arStep').onchange=e=>{PK.step=e.target.value};
-      $('#arApply').onclick=async()=>{const T=targets(),s=steps.find(x=>String(x.step_no)===String(PK.step));
-        if(!T.rows.length)return alert(T.msg||'เลือกหน่วยงาน (แถว) ด้านบนก่อน');if(!PK.ppl.length)return alert('ติ๊กเลือกผู้อนุมัติอย่างน้อย 1 คน');if(!s)return alert('ไม่พบขั้นอนุมัติ');
-        if(!confirm(`กำหนด ${PK.ppl.length} คน เป็น ${s.name} ให้ ${T.rows.length} แถว?`))return;
-        const out=[];T.rows.forEach(r=>{const bk=r.key.includes('!')?r.key.slice(0,r.key.indexOf('!')):r.key,b=allNodes.find(x=>x.key===bk);if(!b)return;const ex=r.key.includes('!')?r.key.slice(r.key.indexOf('!')+1).split(',').filter(Boolean):null,nd=ex?{...b,key:r.key,excl:ex}:b;
-          PK.ppl.forEach(id=>{const e=empOf(id);out.push({step_no:s.step_no,emp_id:id,name:e?e.name:'',scope:scopeOfRow(nd),scope_key:r.key})})});
-        if(!out.length)return alert('ไม่พบหน่วยงานในโครงสร้าง');
-        try{for(let i=0;i<out.length;i+=100){const r=await sb.from('promo_flow_approvers').upsert(out.slice(i,i+100));if(r.error)throw r.error}
-          PK.ppl=[];T.rows.forEach(r=>drafts.add(r.key));alert(`กำหนดแล้ว ${out.length} รายการ`);await reload()}catch(er){fail(er)}};
-      list();cnt()};
-
-    const draw=()=>{
+      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};    const draw=()=>{
       const bx=k=>{const O=optsOf(k),sel=PK[k];MSF[k]=O;const on=o=>sel.includes(o.v),nOn=O.filter(on).length,allOn=O.length&&nOn===O.length,
         sum=!sel.length?'— ทุก'+PL[k]+' —':sel.length===1?(O.find(on)||{label:sel[0]}).label:`เลือก ${sel.length} รายการ`;
         const groups=[];O.forEach((o,i)=>{let g=groups.find(x=>x.p===o.p);if(!g){g={p:o.p,items:[]};groups.push(g)}g.items.push(i)});
@@ -1355,7 +1330,6 @@ async function flowDeleteRow(x,reload){
       abox.innerHTML=`<div class="row" style="align-items:flex-end">${KS.map(bx).join('')}<div style="flex:0 0 auto;min-width:230px"><label class="chk" style="margin:0 0 8px"><input type="checkbox" id="arEx"${PK.ex?' checked':''}><span>ไม่นับรวมแผนกที่เลือก <span class="hint">(เลือกได้หลายแผนก)</span></span></label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="arAdd">＋ เพิ่มแถว${T.rows.length>1?' ('+T.rows.length+')':''}</button><button class="btn" id="arReset"${KS.some(k=>PK[k].length)||PK.ex?'':' disabled'} title="ล้างรายการที่เลือกทั้งหมด">↺ รีเซ็ต</button></div></div></div>`;
       arHd.innerHTML=T.rows.length?`หน่วยงานที่เลือก: <b>${esc(T.rows.slice(0,4).map(r=>r.label).join(' · '))}${T.rows.length>4?' +'+(T.rows.length-4):''}</b> — พนักงานสังกัด <b style="color:var(--pri)">${tot} คน</b>${PK.ex?' <span class="tag warn">ไม่รวมแผนก</span>':''}`:(PK.ex?'โหมด "ไม่นับรวม": เลือกหน่วยงานฐานหน่วยเดียว แล้วติ๊กแผนกที่ไม่ต้องการนับรวม':'ติ๊กเลือกอย่างน้อย 1 รายการ (ระดับล่างสุดที่เลือกคือแถวที่จะเพิ่ม) แล้วกด ＋ เพิ่มแถว');
       const rb=$('#arReset');if(rb)rb.onclick=()=>{KS.forEach(k=>PK[k]=[]);PK.ex=false;PK.open='';draw()};
-      apDraw();
       const ab=$('#arAdd');if(ab)ab.onclick=()=>{const T2=targets();if(!T2.rows.length)return alert(T2.msg||'เลือกหน่วยงานก่อน');
         const bad=T2.rows.filter(r=>{const k=r.key,bk=k.includes('!')?k.slice(0,k.indexOf('!')):k;return !allNodes.some(x=>x.key===bk)});
         if(bad.length&&bad.length===T2.rows.length)return alert('ไม่พบหน่วยงานนี้ในโครงสร้าง');
