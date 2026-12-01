@@ -1823,14 +1823,14 @@ function rPf(){
       <div style="display:flex;gap:12px;align-items:center;margin-top:10px"><div class="pf-bar" style="flex:1"><i id="pfBarI" style="width:${P.pct}%"></i></div><b id="pfPct" style="min-width:44px;text-align:right">${P.pct}%</b></div>
       <div id="pfTodo" style="${MG?'margin-top:6px;font-size:13px;color:var(--mut)':pfTodoStyle(P)}">${MG?'ความครบถ้วนของแฟ้มโดยผู้เสนอชื่อ (ผู้อนุมัติขั้นที่ 1 กรอกเฉพาะส่วนที่ 7)':pfTodoHtml(P)}</div><div id="pfNomSig"></div></div>
     <div class="pf-wrap" ${MG?'style="display:block"':''}>${MG?'':`<nav class="pf-nav" id="pfNav">${tlHtml(P,step,d)}</nav>`}
-    <div id="pfBody">${body}${MG?`<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" id="pfPdf2">🖨 Gen Portfolio (PDF)</button><button class="btn pri" id="pfSend">✅ ${nextEffStep(n)?'ส่งอนุมัติขั้นถัดไป':'อนุมัติ'}</button></div>`:`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px">${prev?`<button class="btn" data-step="${prev}">‹ ก่อนหน้า</button>`:'<span></span>'}${next?`<button class="btn pri" data-step="${next}">ถัดไป ›</button>`:`<button class="btn pri" id="pfPdf2">🖨 Gen Portfolio (PDF)</button>`}</div>`}</div></div>`;
+    <div id="pfBody">${body}<div id="pfNomSig2"></div>${MG?`<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" id="pfPdf2">🖨 Gen Portfolio (PDF)</button><button class="btn pri" id="pfSend">✅ ${nextEffStep(n)?'ส่งอนุมัติขั้นถัดไป':'อนุมัติ'}</button></div>`:`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px">${prev?`<button class="btn" data-step="${prev}">‹ ก่อนหน้า</button>`:'<span></span>'}${next?`<button class="btn pri" data-step="${next}">ถัดไป ›</button>`:`<button class="btn pri" id="pfPdf2">🖨 Gen Portfolio (PDF)</button>`}</div>`}</div></div>`;
   const flush=async()=>{clearTimeout(PF.timer);if(pfCanSave()&&PF.state==='กำลังบันทึก…')await pfSave()};
   const go=async s=>{await flush();PF.step=s;rPf();window.scrollTo({top:0,behavior:'smooth'})};
   $('#pfBack').onclick=async()=>{await flush();show('noms')};
   $$('#v-pf [data-step]').forEach(b=>b.onclick=()=>go(b.dataset.step));$$('#v-pf [data-goto]').forEach(a=>a.onclick=ev=>{ev.preventDefault();go(a.dataset.goto)});
   /* อัปเดตแถบความคืบหน้า/สถานะขั้นแบบไม่ต้องวาดใหม่ทั้งหน้า */
   const upd=()=>{if(MG)return;const Q=pfProgress(PF.data,n,e);$('#pfBarI').style.width=Q.pct+'%';$('#pfPct').textContent=Q.pct+'%';
-    $('#pfTodo').innerHTML=pfTodoHtml(Q);$('#pfTodo').style.cssText=pfTodoStyle(Q);pfNomSigDraw(n,e,!APP);
+    $('#pfTodo').innerHTML=pfTodoHtml(Q);$('#pfTodo').style.cssText=pfTodoStyle(Q);pfNomSigDraw(n,e,!(APP||MG));
     $$('#v-pf #pfTodo [data-goto]').forEach(a=>a.onclick=ev=>{ev.preventDefault();go(a.dataset.goto)});
     {const c1=pfCompleteness(PF.data,n,e),lk1=pfGenLocked(n);['#pfPdf','#pfPdf2'].forEach(s=>{const b=$(s);if(b){const off=lk1||!c1.done;b.disabled=off;b.style.opacity=off?.5:1;b.title=lk1?PF_LOCK_MSG:pfGenTip(n,e,PF.data)}})}
     $('#pfNav').innerHTML=tlHtml(Q,PF.step,PF.data);$$('#pfNav [data-step]').forEach(b=>b.onclick=()=>go(b.dataset.step))};
@@ -1895,7 +1895,7 @@ function rPf(){
   $$('#v-pf [data-adl]').forEach(a=>a.onclick=async ev=>{ev.preventDefault();const [i,j]=a.dataset.adl.split('|').map(Number),f=achList(PF.data)[i].files[j];const s=await sb.storage.from('promo-docs').createSignedUrl(f.path,300);if(s.error)return alert('เปิดไฟล์ไม่สำเร็จ: '+errTxt(s.error));window.open(s.data.signedUrl,'_blank','noopener')});
   $$('#v-pf [data-armf]').forEach(a=>a.onclick=async ev=>{ev.preventDefault();const [i,j]=a.dataset.armf.split('|').map(Number),r=achList(PF.data)[i],f=r.files[j];if(!confirm('ลบไฟล์ '+f.name+' ?'))return;
     const x=await sb.storage.from('promo-docs').remove([f.path]);if(x.error)return alert('ลบไม่สำเร็จ: '+errTxt(x.error));r.files.splice(j,1);pfTouch('2');await pfSave();rPf()});
-  pfNomSigDraw(n,e,!APP);
+  pfNomSigDraw(n,e,!(APP||MG));
   /* ลายเซ็นผู้อนุมัติ: ดึงจากตั้งค่า (promo_signatures) ตามรหัสพนักงานของผู้อนุมัติ */
   if($('#pfSigUse'))$('#pfSigUse').onclick=async()=>{const id=FLOW.me;if(!id)return alert('ไม่พบรหัสพนักงานของคุณในระบบ');
     const r=await sb.from('promo_signatures').select('data').eq('emp_id',id).maybeSingle();
@@ -1952,19 +1952,20 @@ async function pfExport(n,e){
 const loadHtml2Pdf=()=>window.html2pdf?Promise.resolve(true):new Promise(res=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=()=>res(!!window.html2pdf);s.onerror=()=>res(false);document.head.appendChild(s)});
 /* ช่องลายเซ็นผู้อนุมัติ: ขึ้นเมื่อข้อมูลครบ 100% เฉพาะผู้อนุมัติตามชื่อขั้น (ผจก.ฝ่าย / ผจก.สายงาน / Asst./C-Level / CEO — ไม่รวม HR Agent และ Committee) — กดอนุมัติเพื่อดึงลายเซ็นของรหัสตนเองจากระบบ (promo_signatures) */
 function pfSignStep(n){const s=activeSteps().find(x=>x.step_no===n.step);return !!s&&!/hr|committee/i.test(s.name||'')}   /* ผูกตามชื่อขั้น: ทุกขั้นขึ้นช่องลายเซ็น ยกเว้น HR Agent และ Committee */
-function pfNomSigDraw(n,e,hide){const b=$('#pfNomSig');if(!b)return;const d=PF.data;
-  if(hide||!pfSignStep(n)||!pfCompleteness(d,n,e).done){b.innerHTML='';return}
+function pfNomSigDraw(n,e,hide){const bs=['#pfNomSig','#pfNomSig2'].map(s=>$(s)).filter(Boolean);if(!bs.length)return;const d=PF.data;
+  if(hide||!pfSignStep(n)||!pfCompleteness(d,n,e).done){bs.forEach(b=>b.innerHTML='');return}
   const A=(d.readyA||{})['u'+(FLOW.me||'sup')]||{},s=A.sig,ok=/^data:image\//.test(s||'');
-  b.innerHTML=`<div style="margin-top:10px;padding:12px 14px;border:1px solid #9fdcb8;border-radius:12px;background:#f6fffa"><b>✍ ลงนามผู้อนุมัติ</b> <span class="hint">ข้อมูลครบ 100% แล้ว — กดอนุมัติเพื่อดึงลายเซ็นของรหัส ${esc(FLOW.me||'-')} จากระบบ</span>
+  const html=`<div style="margin-top:10px;padding:12px 14px;border:1px solid #9fdcb8;border-radius:12px;background:#f6fffa"><b>✍ ลงนามผู้อนุมัติ</b> <span class="hint">ข้อมูลครบ 100% แล้ว — กดอนุมัติเพื่อดึงลายเซ็นของรหัส ${esc(FLOW.me||'-')} จากระบบ</span>
     <div style="min-height:70px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0">${ok?`<img src="${s}" style="height:64px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px"><span class="hint">${esc(A.name||'')}</span>`:'<span class="hint">ยังไม่ได้ลงนาม</span>'}</div>
-    <button type="button" class="btn pri" id="pfNomSign">✓ อนุมัติ (ดึงลายเซ็นจากระบบ)</button>${ok?' <button type="button" class="btn sm" id="pfNomSignClr">ล้างลายเซ็น</button>':''}</div>`;
+    <button type="button" class="btn pri pfNomSign">✓ อนุมัติ (ดึงลายเซ็นจากระบบ)</button>${ok?' <button type="button" class="btn sm pfNomSignClr">ล้างลายเซ็น</button>':''}</div>`;
   const se=()=>{pfTouch('4');pfSchedule();pfNomSigDraw(n,e,hide)};
-  if($('#pfNomSign'))$('#pfNomSign').onclick=async()=>{const id=FLOW.me;if(!id)return alert('ไม่พบรหัสพนักงานของคุณในระบบ');
-    const r=await sb.from('promo_signatures').select('data').eq('emp_id',id).maybeSingle();
-    if(r.error)return alert('ดึงลายเซ็นไม่สำเร็จ: '+errTxt(r.error)+(/promo_signatures/.test((r.error.message)||'')?' (ยังไม่ได้รัน supabase_update_hub79.sql)':''));
-    if(!r.data||!r.data.data)return alert(`ยังไม่มีลายเซ็นของรหัส ${id} ในการตั้งค่า — ให้ Super Admin เพิ่มที่ นำเข้า/ตั้งค่า › ลายเซ็นผู้อนุมัติ`);
-    pfReadyA(d).sig=r.data.data;se()};
-  if($('#pfNomSignClr'))$('#pfNomSignClr').onclick=()=>{pfReadyA(d).sig='';se()}}function pfCompleteness(d,n,e){
+  bs.forEach(b=>{b.innerHTML=html;
+    b.querySelectorAll('.pfNomSign').forEach(x=>x.onclick=async()=>{const id=FLOW.me;if(!id)return alert('ไม่พบรหัสพนักงานของคุณในระบบ');
+      const r=await sb.from('promo_signatures').select('data').eq('emp_id',id).maybeSingle();
+      if(r.error)return alert('ดึงลายเซ็นไม่สำเร็จ: '+errTxt(r.error)+(/promo_signatures/.test((r.error.message)||'')?' (ยังไม่ได้รัน supabase_update_hub79.sql)':''));
+      if(!r.data||!r.data.data)return alert(`ยังไม่มีลายเซ็นของรหัส ${id} ในการตั้งค่า — ให้ Super Admin เพิ่มที่ นำเข้า/ตั้งค่า › ลายเซ็นผู้อนุมัติ`);
+      pfReadyA(d).sig=r.data.data;se()});
+    b.querySelectorAll('.pfNomSignClr').forEach(x=>x.onclick=()=>{pfReadyA(d).sig='';se()})})}function pfCompleteness(d,n,e){
   const g=p=>{const v=pfGet(d,p);return v==null?'':v},miss=[];
   const basic=true;
   const AS=achStat(d),ach=AS.all?1:0;if(!AS.n)miss.push('ผลงานและความสำเร็จ อย่างน้อย 1 รายการ');else if(!AS.all)miss.push(`ผลงานและความสำเร็จ ต้องกรอกครบทุกช่องและแนบไฟล์ (ครบ ${AS.ok}/${AS.n} รายการ)`);
