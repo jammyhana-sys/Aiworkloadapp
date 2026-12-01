@@ -1950,8 +1950,8 @@ async function pfExport(n,e){
 }
 /* ============ ความครบถ้วนของแฟ้ม + Gen Portfolio (PDF) ============ */
 const loadHtml2Pdf=()=>window.html2pdf?Promise.resolve(true):new Promise(res=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=()=>res(!!window.html2pdf);s.onerror=()=>res(false);document.head.appendChild(s)});
-/* ช่องลายเซ็นผู้อนุมัติ: ขึ้นเมื่อข้อมูลครบ 100% เฉพาะผู้อนุมัติ "ขั้นที่ 1, 2, 4 และขั้นสุดท้าย (CEO)" — กดอนุมัติเพื่อดึงลายเซ็นของรหัสตนเองจากระบบ (promo_signatures) */
-function pfSignStep(n){const st=activeSteps(),i=st.findIndex(s=>s.step_no===n.step)+1;return i>0&&([1,2,4].includes(i)||i===st.length)}
+/* ช่องลายเซ็นผู้อนุมัติ: ขึ้นเมื่อข้อมูลครบ 100% เฉพาะผู้อนุมัติตามชื่อขั้น (ผจก.ฝ่าย / ผจก.สายงาน / Asst./C-Level / CEO — ไม่รวม HR Agent และ Committee) — กดอนุมัติเพื่อดึงลายเซ็นของรหัสตนเองจากระบบ (promo_signatures) */
+function pfSignStep(n){const s=activeSteps().find(x=>x.step_no===n.step);return !!s&&!/hr|committee/i.test(s.name||'')}   /* ผูกตามชื่อขั้น: ทุกขั้นขึ้นช่องลายเซ็น ยกเว้น HR Agent และ Committee */
 function pfNomSigDraw(n,e,hide){const b=$('#pfNomSig');if(!b)return;const d=PF.data;
   if(hide||!pfSignStep(n)||!pfCompleteness(d,n,e).done){b.innerHTML='';return}
   const A=(d.readyA||{})['u'+(FLOW.me||'sup')]||{},s=A.sig,ok=/^data:image\//.test(s||'');
