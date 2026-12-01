@@ -1976,7 +1976,7 @@ function pfHtml(n,e,d,draft){
   </div>`}
 /* Gen Portfolio (PDF) กดได้จนกว่า HR Agent จะอนุมัติ — หลังจากนั้นล็อก (รายการที่ผ่านการพิจารณาแล้วก็ล็อก) */
 function pfGenLocked(n){
-  if(!n)return false;if(n.status==='ผ่านการพิจารณา')return true;
+  if(!n||FLOW.sup)return false;if(n.status==='ผ่านการพิจารณา')return true;
   const st=(db.steps||[]).slice().sort(stepSort),hr=st.find(s=>/hr/i.test(s.name||''));if(!hr||n.status!=='เสนอแล้ว'||!n.step)return false;
   const cur=st.find(s=>s.step_no===n.step);return !!cur&&stepSort(cur,hr)>0}
 const PF_LOCK_MSG='HR Agent อนุมัติรายการนี้แล้ว — ไม่สามารถ Gen Portfolio (PDF) ได้อีก';
