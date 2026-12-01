@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Promotion · เสนอชื่อปรับ/ลดตำแหน่ง</title>
+<title>Promotion · เสนอชื่อปรับตำแหน่ง</title>
 <style>
 :root{--bg:#f3f4fb;--card:#fff;--ink:#1f2340;--mut:#6b7090;--line:#e3e5f2;--pri:#4f6df5;--pri2:#7c5cf0;--ok:#10a37f;--warn:#e8890c;--bad:#d9455f;--r:16px}
 *{box-sizing:border-box}
@@ -94,7 +94,7 @@ tr:hover td{background:#fafbff}
 <g opacity=".95" transform="translate(0 36) scale(1.1)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="26s" begin="-5s" repeatCount="indefinite"/><path stroke-width="1.45" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
 <g opacity=".95" transform="translate(0 58) scale(1.0)"><animateTransform attributeName="transform" additive="sum" type="translate" values="-30 0;1990 -10" dur="30s" begin="-14s" repeatCount="indefinite"/><path stroke-width="1.60" d="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2"><animate attributeName="d" values="M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2;M-7,-2 Q-3.5,2 0,1 Q3.5,2 7,-2;M-7,2 Q-3.5,-3 0,1 Q3.5,-3 7,2" dur=".9s" repeatCount="indefinite"/></path></g>
 </svg>
-  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><a href="./" style="color:#fff;opacity:.85;font-size:13px;text-decoration:none">‹ กลับหน้าหลัก Dynamic Work Sync</a><span style="font-size:13px"><a href="#" id="bell" title="Inbox ผู้อนุมัติ — รายการที่รออนุมัติของคุณ" style="position:relative;color:#fff;text-decoration:none;font-size:18px;margin-right:14px">🔔<span id="bellN" class="hide" style="position:absolute;top:-7px;right:-11px;background:#ef4444;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4"></span></a><span id="meTxt" style="opacity:.9"></span> <a href="#" id="sigMe" title="บันทึกลายเซ็นของคุณ (ใช้เฉพาะการเสนอปรับ/ลดตำแหน่ง)" style="color:#fff;margin-left:10px;text-decoration:none">✍ ลายเซ็นของฉัน</a> <a href="#" id="lgOut" style="color:#fff;font-weight:700;margin-left:10px;text-decoration:underline">ออกจากระบบ</a></span></div>
+  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><a href="./" style="color:#fff;opacity:.85;font-size:13px;text-decoration:none">‹ กลับหน้าหลัก Dynamic Work Sync</a><span style="font-size:13px"><a href="#" id="bell" title="Inbox ผู้อนุมัติ — รายการที่รออนุมัติของคุณ" style="position:relative;color:#fff;text-decoration:none;font-size:18px;margin-right:14px">🔔<span id="bellN" class="hide" style="position:absolute;top:-7px;right:-11px;background:#ef4444;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4"></span></a><span id="meTxt" style="opacity:.9"></span> <a href="#" id="privMe" title="ประกาศความเป็นส่วนตัว" style="color:#fff;margin-left:10px;text-decoration:none">🔒 ความเป็นส่วนตัว</a> <a href="#" id="sigMe" title="บันทึกลายเซ็นของคุณ (ใช้เฉพาะการเสนอปรับ/ลดตำแหน่ง)" style="color:#fff;margin-left:10px;text-decoration:none">✍ ลายเซ็นของฉัน</a> <a href="#" id="lgOut" style="color:#fff;font-weight:700;margin-left:10px;text-decoration:underline">ออกจากระบบ</a></span></div>
   <h1>🚀 Promotion <span style="font-weight:400;opacity:.9">· เสนอชื่อปรับตำแหน่ง</span></h1>
   <span id="who" style="display:none"></span><div style="height:34px"></div>
   <nav id="nav">
@@ -404,8 +404,68 @@ async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
   db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await Promise.all([loadFlow(),loadLogs(),loadComp(),loadTrain(),loadJd(),loadIdp(),loadPf()]);   /* โหลดขนานกัน (เดิมรอทีละตาราง) */
-  {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
+  {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const rt=C.find(x=>x.k==='retention');db.retention=rt?rt.data:null}{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
 }
+/* ===== ธรรมาภิบาลข้อมูล: Audit log · จำกัดการส่งออก · ประกาศความเป็นส่วนตัว/ความยินยอม · ระยะเวลาเก็บข้อมูล (v373) ===== */
+const PRIV_VER='2569-12-v1';
+/* บันทึกเหตุการณ์ (ยิงแล้วไม่รอผล — ถ้ายังไม่ได้รัน hub81 จะเงียบ ไม่กระทบการใช้งาน) */
+function audit(action,target,detail){try{const p=sb.rpc('promo_audit_add',{p_action:action,p_target:target==null?null:String(target),p_detail:detail||{}});if(p&&p.then)p.then(()=>{},()=>{})}catch(_){}}
+/* สิทธิ์ส่งออกไฟล์ข้อมูลส่วนบุคคล (Excel): Super Admin หรือผู้มีสิทธิ์จัดการที่เห็นข้อมูลทั้งหมดเท่านั้น */
+const expOK=()=>!!(FLOW.sup||(CAN.manage&&CAN.all));
+function expGuard(what,detail){if(expOK()){audit('export',what,detail);return true}
+  audit('export_denied',what,detail);alert('ไม่มีสิทธิ์ส่งออก '+what+'\n\nเพื่อควบคุมการส่งออกข้อมูลส่วนบุคคล การส่งออกไฟล์ Excel ทำได้เฉพาะ Super Admin หรือผู้มีสิทธิ์จัดการที่เห็นข้อมูลทั้งหมด — ติดต่อ Super Admin หากจำเป็นต้องใช้');return false}
+const RETN=()=>{const y=db.retention&&+db.retention.years;return y>0?y:0};
+function privNoticeHtml(){
+  const ry=RETN();
+  return `<div style="font-size:14px;line-height:1.65">
+  <p style="margin:0 0 8px">ระบบ <b>Promotion · เสนอชื่อปรับตำแหน่ง</b> ใช้ประกอบการพิจารณาเสนอปรับ/ลดตำแหน่งของพนักงานบริษัท เด็มโก้ จำกัด (มหาชน) โดยสายงานทรัพยากรบุคคลเป็นผู้ดูแล</p>
+  <b>1) ข้อมูลที่ระบบเก็บและใช้</b>
+  <ul style="margin:4px 0 8px;padding-left:20px"><li>ข้อมูลพนักงาน: รหัส ชื่อ ตำแหน่ง ระดับ สังกัด วันเริ่มงาน ประวัติการปรับตำแหน่ง การศึกษา</li><li>ผลการประเมิน (เกรด/KPI/Competency) ประวัติการอบรม JD แผนพัฒนารายบุคคล และหลักฐานประกอบแฟ้ม Portfolio</li><li>ข้อมูลการเสนอ/อนุมัติ รวมถึงความเห็น ลายเซ็นของผู้อนุมัติที่ยินยอมให้บันทึก และบันทึกการใช้งานระบบ (Audit log)</li></ul>
+  <b>2) วัตถุประสงค์</b>
+  <ul style="margin:4px 0 8px;padding-left:20px"><li>ตรวจคุณสมบัติ เสนอชื่อ และพิจารณาอนุมัติการเปลี่ยนแปลงตำแหน่งตามขั้นตอนของบริษัท</li><li>ควบคุมสิทธิ์เข้าถึง ตรวจสอบย้อนหลัง และรักษาความมั่นคงปลอดภัยของข้อมูล</li></ul>
+  <b>3) ผู้ที่เห็นข้อมูล</b>
+  <p style="margin:4px 0 8px">เฉพาะผู้ที่ได้รับสิทธิ์ตามหน้าที่ — ผู้เสนอ ผู้อนุมัติในลำดับขั้น (เห็นเฉพาะพนักงานในขอบเขตของตน) HR และ Super Admin ห้ามนำข้อมูลไปเปิดเผยหรือส่งต่อนอกวัตถุประสงค์ข้างต้น การส่งออกไฟล์ข้อมูลทำได้เฉพาะผู้มีสิทธิ์และถูกบันทึกไว้</p>
+  <b>4) ระยะเวลาเก็บรักษา</b>
+  <p style="margin:4px 0 8px">${ry?`เก็บไม่เกิน <b>${ry} ปี</b> นับจากวันที่ปิดรายการเสนอชื่อ`:'ตามที่บริษัทกำหนด (อยู่ระหว่างกำหนดระยะเวลา)'} เว้นแต่กฎหมายหรือนโยบายบริษัทกำหนดไว้เป็นอย่างอื่น</p>
+  <b>5) สิทธิของเจ้าของข้อมูล</b>
+  <p style="margin:4px 0 8px">ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 ท่านมีสิทธิขอเข้าถึง ขอแก้ไขให้ถูกต้อง และสอบถามการประมวลผลข้อมูลของตน ติดต่อสายงานทรัพยากรบุคคล หรือเจ้าหน้าที่คุ้มครองข้อมูลส่วนบุคคล (DPO) ของบริษัท</p>
+  <div class="hint" style="margin-top:6px">ประกาศฉบับ ${PRIV_VER} · ข้อความนี้เป็นร่างที่ต้องให้ DPO/ฝ่ายกฎหมายทบทวนก่อนใช้จริง</div></div>`}
+function openPriv(){modal(`<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0;font-size:19px">🔒 ประกาศความเป็นส่วนตัว</h2><button class="btn sm" onclick="closeModal()">✕</button></div><div style="margin-top:10px">${privNoticeHtml()}</div>`)}
+/* ด่านรับทราบประกาศความเป็นส่วนตัว ก่อนเข้าใช้งานครั้งแรก (และเมื่อเปลี่ยนฉบับ) — ถ้ายังไม่ได้รัน hub81 จะข้ามด่าน ไม่ล็อกผู้ใช้ */
+async function privGate(){
+  let ok=true;try{const r=await sb.rpc('promo_consent_ok',{p_version:PRIV_VER});if(r.error)return;ok=!!r.data}catch(_){return}
+  if(ok)return;
+  await new Promise(res=>{
+    const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:14px';
+    ov.innerHTML=`<div class="card" style="max-width:640px;width:100%;max-height:92vh;overflow:auto;background:#fff"><h2 style="margin:0 0 8px;font-size:19px">🔒 ประกาศความเป็นส่วนตัว — โปรดอ่านก่อนใช้งาน</h2>${privNoticeHtml()}
+      <label class="chk" style="margin:12px 0 8px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="pvOk" style="width:auto;min-height:0;margin-top:4px"> <span>ข้าพเจ้าได้อ่านและรับทราบประกาศความเป็นส่วนตัวนี้ และจะใช้ข้อมูลในระบบตามวัตถุประสงค์และสิทธิ์ที่ได้รับเท่านั้น</span></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" id="pvNo">ออกจากระบบ</button><button class="btn pri" id="pvGo" disabled>รับทราบและเข้าใช้งาน</button></div><div class="hint" id="pvMsg"></div></div>`;
+    document.body.appendChild(ov);
+    const go=ov.querySelector('#pvGo'),ck=ov.querySelector('#pvOk');ck.onchange=()=>{go.disabled=!ck.checked};
+    ov.querySelector('#pvNo').onclick=()=>doLogout();
+    go.onclick=async()=>{go.disabled=true;go.textContent='กำลังบันทึก…';try{const r=await sb.rpc('promo_consent_add',{p_version:PRIV_VER});if(r.error)throw r.error;ov.remove();res()}catch(er){go.disabled=false;go.textContent='รับทราบและเข้าใช้งาน';ov.querySelector('#pvMsg').textContent='บันทึกไม่สำเร็จ: '+errTxt(er)}}})}
+/* หน้าต่าง Audit log + ระยะเวลาเก็บข้อมูล (Super Admin) */
+async function openAudit(){
+  if(!FLOW.sup)return alert('เฉพาะ Super Admin');
+  modal(`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="margin:0;font-size:19px">📜 บันทึกการใช้งาน (Audit log)</h2><div class="hint">การส่งออกข้อมูล การเปลี่ยนสิทธิ์/ผู้อนุมัติ การยืนยัน/ระงับ/รีเซ็ตรหัส และการรับทราบประกาศ · แก้ไขหรือลบย้อนหลังไม่ได้ · แสดง 300 รายการล่าสุด</div></div><button class="btn sm" onclick="closeModal()">✕</button></div>
+    <div class="row" style="margin-top:10px;align-items:flex-end"><div style="flex:2"><label>ค้นหา (ผู้ทำ / การกระทำ / เป้าหมาย)</label><input id="auQ" type="search"></div><div style="flex:0"><button class="btn sm" id="auDl">⬇ ส่งออก CSV</button></div></div>
+    <div id="auBody" class="hint" style="margin-top:8px">กำลังโหลด…</div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line);margin-top:12px"><b>🗂 ระยะเวลาเก็บข้อมูล</b> <span class="hint">กำหนดตามนโยบายบริษัท/DPO — ระบบนับรายการที่เกินกำหนดให้ แต่ไม่ลบอัตโนมัติ</span>
+      <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:0 0 160px"><label>เก็บไม่เกิน (ปี)</label><input id="rtY" type="number" min="1" max="30" value="${RETN()||''}"></div><div style="flex:0"><button class="btn pri sm" id="rtSave">บันทึก</button></div></div><div id="rtRep" class="hint" style="margin-top:6px"></div></div>`);
+  let rows=[];
+  const draw=()=>{const q=($('#auQ').value||'').trim().toLowerCase(),r=rows.filter(x=>!q||(x.actor+' '+x.actor_email+' '+x.action+' '+x.target+' '+JSON.stringify(x.detail||{})).toLowerCase().includes(q));
+    const nm=id=>{const e=id&&empOf(id);return e?`${esc(e.name)} <span class="hint">${esc(id)}</span>`:esc(id||'')};
+    $('#auBody').innerHTML=r.length?`<div class="scroll" style="max-height:44vh"><table><thead><tr><th>เวลา</th><th>ผู้ทำ</th><th>การกระทำ</th><th>เป้าหมาย</th><th>รายละเอียด</th></tr></thead><tbody>${r.map(x=>`<tr><td style="white-space:nowrap;font-size:12.5px">${esc(new Date(x.at).toLocaleString('th-TH'))}</td><td style="font-size:12.5px">${nm(x.actor)}<div class="hint" style="font-size:11.5px">${esc(x.actor_email||'')}</div></td><td><span class="tag">${esc(x.action)}</span></td><td style="font-size:12.5px">${nm(x.target)}</td><td class="hint" style="font-size:12px;max-width:260px;word-break:break-all">${esc(JSON.stringify(x.detail||{}))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="hint">ไม่พบรายการ</div>'};
+  try{const r=await sb.from('promo_audit').select('*').order('id',{ascending:false}).limit(300);
+    if(r.error)throw r.error;rows=r.data||[];draw()}catch(er){$('#auBody').innerHTML=`<span style="color:var(--bad)">โหลดไม่สำเร็จ: ${esc(errTxt(er))}${/promo_audit/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub81.sql)':''}</span>`}
+  $('#auQ').oninput=draw;
+  $('#auDl').onclick=()=>{if(!rows.length)return;const c=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"',csv='﻿'+['เวลา,ผู้ทำ,อีเมล,การกระทำ,เป้าหมาย,รายละเอียด',...rows.map(x=>[x.at,x.actor,x.actor_email,x.action,x.target,JSON.stringify(x.detail||{})].map(c).join(','))].join('\r\n');
+    audit('export','audit_log',{rows:rows.length});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='Promotion_AuditLog_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove()};
+  const rep=()=>{const y=+$('#rtY').value||0;if(!y){$('#rtRep').textContent='ยังไม่ได้กำหนดระยะเวลา';return}const lim=Date.now()-y*365.25*864e5,old=(db.noms||[]).filter(n=>['ไม่ผ่านการพิจารณา','ผ่านการพิจารณา','ยกเลิก'].includes(n.status)&&n.date&&new Date(n.date).getTime()<lim).length;
+    $('#rtRep').innerHTML=`รายการเสนอชื่อที่ปิดแล้วและเก่ากว่า ${y} ปี: <b>${old}</b> รายการ — ${old?'ควรทบทวน/ลบหรือทำให้ไม่ระบุตัวตนตามนโยบาย (ยังไม่ลบอัตโนมัติ)':'ไม่มี'}`};
+  rep();$('#rtY').oninput=rep;
+  $('#rtSave').onclick=async()=>{const y=+$('#rtY').value;if(!(y>0&&y<=30))return alert('ระบุจำนวนปี 1–30');const r=await sb.from('promo_config').upsert({k:'retention',data:{years:y},updated_at:new Date().toISOString()});if(r.error)return alert('บันทึกไม่สำเร็จ: '+errTxt(r.error));db.retention={years:y};audit('retention_set','retention',{years:y});alert('บันทึกแล้ว')}}
+
 /* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
 const IDLE_MS=5*60*1000,IDLE_WARN=30*1000,IDLE_KEY='promo_last_active';
 const idleLast=()=>{try{return +localStorage.getItem(IDLE_KEY)||0}catch(_){return 0}};
@@ -446,7 +506,7 @@ async function boot(){
     const g=$('#gate');if(g)g.remove();$('#nav').classList.remove('hide');
     $('#who').textContent=(CAN.manage?'สิทธิ์: จัดการ':CAN.nom?'สิทธิ์: ผู้อนุมัติ (เสนอชื่อพนักงานในขอบเขตของตนได้)':'สิทธิ์: ดูอย่างเดียว')+' · ขอบเขตข้อมูล: '+(CAN.all?'ทั้งหมด':'จำกัดตามที่ Super Admin กำหนด');
      {const se=s&&s.session;$('#meTxt').textContent=(se&&se.user&&se.user.email)||'';if(FLOW.sup){$('#navMem').classList.remove('hide');$('#navFlow').classList.remove('hide');$('#navData').classList.remove('hide')}}
-    await autoSkipStuck();show(V.cur);initInbox();startIdleWatch();
+    await privGate();{const pm=$('#privMe');if(pm)pm.onclick=ev=>{ev.preventDefault();openPriv()}}await autoSkipStuck();show(V.cur);initInbox();startIdleWatch();audit('login','session',{});
   }catch(er){gate(`<h2 style="margin:0 0 8px">เชื่อมต่อไม่สำเร็จ</h2><div class="hint">${esc(errTxt(er))}</div><div style="margin-top:14px"><button class="btn pri" onclick="boot()">ลองใหม่</button></div>`)}
 }
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -807,7 +867,7 @@ function rEmps(){
     <div><label>แสดง</label><select id="fonly"><option value="">ทั้งหมด</option><option value="pass">ผ่านเกณฑ์เบื้องต้น</option><option value="fail">ไม่ผ่านเกณฑ์</option><option value="nom">ถูกเสนอชื่อแล้ว</option><option value="free">ยังไม่ถูกเสนอ</option></select></div>
     <div style="flex:0"><button class="btn" id="fexp">⬇ Excel</button></div></div><div class="hint" id="fcount" style="margin:10px 0"></div><div class="scroll"><table><thead><tr id="fhead"></tr></thead><tbody id="fbody"></tbody></table></div><div style="margin-top:10px" id="fmore"></div></div>`;
     $('#fq').oninput=e=>{f.q=e.target.value;f.lim=100;rEmps()};$('#flv').onchange=e=>{f.lv=e.target.value;f.lim=100;rEmps()};$('#fonly').onchange=e=>{f.only=e.target.value;f.lim=100;rEmps()}}
-  $('#fexp').onclick=()=>{const{a,ev}=filteredEmps();if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');
+  $('#fexp').onclick=()=>{const{a,ev}=filteredEmps();if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');if(!expGuard('รายชื่อพนักงาน (Excel)',{rows:a.length}))return;
     const rows=a.map(e=>{const x=ev.get(e.id),h=e.hist;return{รหัส:e.id,'ชื่อ-สกุล':e.name,ชื่อเล่น:e.nick,ตำแหน่ง:e.pos,Level:e.level,ประเภทพนักงาน:empTypeOf(e),ประเภทการจ้าง:payOf(e),'รหัสกลุ่มงาน':e.groupCode,กลุ่มงาน:e.group,'รหัสสายงาน':e.lineCode,สายงาน:e.line,'รหัสฝ่าย':e.deptCode,ฝ่าย:e.dept,แผนก:e.section,
       วันเริ่มงาน:e.start,อายุงาน:ymd(e.start),อายุงานในตำแหน่งปัจจุบัน:posTen(e).replace(' *',''),วันเกิด:e.birth,อายุตัว:ymd(e.birth,1),วุฒิ:e.edu.lvl,สาขา:e.edu.major,สถาบัน:e.edu.inst,...Object.fromEntries(GRADE_YEARS.map(y=>['เกรด '+y,e.grades[y]||''])),เกรดเฉลี่ย:x.avg==null?'':Math.round(x.avg*100)/100,'Core คะแนน':((db.comp[e.id]||{}).core||{}).score??'','Core เกรด':((db.comp[e.id]||{}).core||{}).grade||'','Managerial คะแนน':((db.comp[e.id]||{}).managerial||{}).score??'','Managerial เกรด':((db.comp[e.id]||{}).managerial||{}).grade||'',ผ่านเกณฑ์เบื้องต้น:x.pass?'ผ่าน':'ไม่ผ่าน',
       จำนวนครั้งที่ปรับตำแหน่ง:h.length,ประวัติปรับตำแหน่ง:h.map((q,i)=>`${i+1}) ${q.from} → ${q.to} (${q.order} มีผล ${effDate(q.date)})`).join(' | ')}});
@@ -1334,8 +1394,7 @@ async function flowDeleteRow(x,reload){
       if(PK.section.length)return {rows:PK.section.map(q=>{const [dc,nm]=q.split('|');return {key:'section:'+q,label:nm,n:db.emps.filter(e=>e.deptCode===dc&&e.section===nm).length}})};
       const lv=PK.dept.length?PK.dept:PK.line.length?PK.line:PK.group;
       const rows=[];lv.forEach(c=>{if(c.startsWith('__d:'))ORG.filter(u=>u.t==='dept'&&u.p===c.slice(4)).forEach(u=>rows.push({key:'unit:'+u.c,label:u.n,n:cnt(u.c)}));else rows.push({key:'unit:'+c,label:pn(c),n:cnt(c)})});
-      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};
-    const draw=()=>{
+      return {rows,msg:'เลือกกลุ่มงาน สายงาน ฝ่าย หรือแผนก อย่างน้อย 1 รายการ'}};    const draw=()=>{
       const bx=k=>{const O=optsOf(k),sel=PK[k];MSF[k]=O;const on=o=>sel.includes(o.v),nOn=O.filter(on).length,allOn=O.length&&nOn===O.length,
         sum=!sel.length?'— ทุก'+PL[k]+' —':sel.length===1?(O.find(on)||{label:sel[0]}).label:`เลือก ${sel.length} รายการ`;
         const groups=[];O.forEach((o,i)=>{let g=groups.find(x=>x.p===o.p);if(!g){g={p:o.p,items:[]};groups.push(g)}g.items.push(i)});
@@ -1445,7 +1504,7 @@ async function rMem(){
     <div class="row noprint"><div style="flex:2"><label>ค้นหา (รหัส / ชื่อ / อีเมล / ฝ่าย)</label><input id="mq" type="search" value="${esc(MEM.q)}"></div>
       <div><label>บัญชี</label><select id="macc"><option value="">ทั้งหมด</option>${['ใช้งานได้','รอยืนยัน','ยังไม่ได้ตั้งรหัสผ่าน','ระงับ'].map(s=>`<option ${MEM.acc===s?'selected':''}>${s}</option>`).join('')}</select></div>
       <div><label>สิทธิ์ Promotion</label><select id="mperm"><option value="">ทั้งหมด</option>${Object.entries(PERM_TH).map(([k,v])=>`<option value="${k}" ${MEM.perm===k?'selected':''}>${v}</option>`).join('')}</select></div>
-      <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div></div>
+      <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div><div style="flex:0"><button class="btn" id="mAudit">📜 Audit log</button></div></div>
     <div class="hint" style="margin:10px 0">แสดง ${Math.min(list.length,150)} จาก ${list.length} คน${list.length>150?' (พิมพ์ค้นหาเพื่อกรอง)':''}</div>
     <div class="scroll"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>อีเมล</th><th>ฝ่าย</th><th>บัญชี</th><th>สิทธิ์ Promotion</th><th>ขอบเขตข้อมูล</th><th></th></tr></thead><tbody>
     ${list.slice(0,150).map(r=>{const a=accOf(r),ac=MEM.access.get(r.id),pm=ac?ac.perm:'none';
@@ -1471,8 +1530,9 @@ async function rMem(){
     if(!/^\S+@\S+\.\S+$/.test(em))return alert('รูปแบบอีเมลไม่ถูกต้อง');if(r.user_id&&!confirm('สมาชิกคนนี้มีบัญชีแล้ว — เปลี่ยนอีเมลในรายชื่อไม่เปลี่ยนอีเมลที่ใช้ล็อกอินของบัญชีเดิม ต้องการเปลี่ยนต่อหรือไม่?'))return;
     const u=await sb.from('employees').update({email:em}).eq('id',id);if(u.error)return alert('บันทึกไม่สำเร็จ: '+errTxt(u.error));r.email=em;rerender()});
   $$('#v-mem [data-pw]').forEach(b=>b.onclick=()=>memPassword(b.dataset.pw));
-  $$('#v-mem [data-vf]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.vf),on=b.dataset.on==='1';const x=await sb.rpc('promo_admin_verify',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_verified=on;rMem()});
-  $$('#v-mem [data-sp]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.sp),on=b.dataset.on==='1';if(on&&!confirm('ระงับสิทธิ์ใช้ Promotion ของ '+r.name+'? (เข้าใช้งานไม่ได้ทันที เก็บสิทธิ์ที่ตั้งไว้ และเปิดสิทธิ์คืนได้)'))return;const x=await sb.rpc('promo_admin_suspend',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_suspended=on;rMem()});
+  $$('#v-mem [data-vf]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.vf),on=b.dataset.on==='1';const x=await sb.rpc('promo_admin_verify',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_verified=on;audit(on?'member_verify':'member_unverify',r.id,{});rMem()});
+  $$('#v-mem [data-sp]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.sp),on=b.dataset.on==='1';if(on&&!confirm('ระงับสิทธิ์ใช้ Promotion ของ '+r.name+'? (เข้าใช้งานไม่ได้ทันที เก็บสิทธิ์ที่ตั้งไว้ และเปิดสิทธิ์คืนได้)'))return;const x=await sb.rpc('promo_admin_suspend',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_suspended=on;audit(on?'member_suspend':'member_unsuspend',r.id,{});rMem()});
+  $('#mAudit').onclick=openAudit;
   $('#mAdd').onclick=()=>{modal(`<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0;font-size:19px">เพิ่มสมาชิก</h2><button class="btn sm" onclick="closeModal()">✕</button></div>
     <div class="row" style="margin-top:12px"><div><label>รหัสพนักงาน</label><input id="nId"></div><div style="flex:2"><label>ชื่อ-สกุล</label><input id="nName"></div></div>
     <div class="row" style="margin-top:8px"><div style="flex:2"><label>อีเมลบริษัท</label><input id="nEmail" type="email"></div><div><label>รหัสฝ่าย (ไม่บังคับ)</label><input id="nDept"></div></div>
@@ -1508,7 +1568,7 @@ function memPassword(id){
         const c2=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
         const su=await c2.auth.signUp({email:r.email,password:pw});if(su.error&&!/registered|exists/i.test(su.error.message))throw su.error;
         x=await sb.rpc('promo_admin_set_password',{p_emp:id,p_password:pw});if(x.error)throw x.error;if(x.data!=='OK')throw new Error('สร้างบัญชีไม่สำเร็จ ('+x.data+')')}
-      r.user_id=r.user_id||'x';r.promo_verified=true;
+      r.user_id=r.user_id||'x';r.promo_verified=true;audit(has?'password_reset':'password_set',r.id,{});
       out.innerHTML=`<div class="card" style="box-shadow:none;border:1px solid #bfe9d9;background:#f0fbf6"><b style="color:var(--ok)">✓ บันทึกแล้ว</b><div style="margin-top:6px">อีเมล: <b>${esc(r.email)}</b><br>รหัสผ่าน: <b id="pwShow" style="font-family:monospace;font-size:16px">${esc(pw)}</b> <button class="btn sm" id="pwCopy">คัดลอก</button></div><div class="hint" style="margin-top:6px">แจ้งสมาชิกด้วยตนเอง (ปิดหน้าต่างแล้วจะไม่แสดงรหัสนี้อีก)</div></div>`;
       $('#pwCopy').onclick=()=>{try{navigator.clipboard.writeText(pw);$('#pwCopy').textContent='คัดลอกแล้ว'}catch(_){}};
       btn.textContent='เสร็จแล้ว';btn.onclick=()=>{closeModal();MEM.rows=null;rMem()}}
@@ -1963,6 +2023,7 @@ function rPf(){
   {const c0=pfCompleteness(PF.data,n,e),lk=pfGenLocked(n);['#pfPdf','#pfPdf2'].forEach(s=>{const b=$(s);if(b&&(lk||!c0.done)){b.disabled=true;b.style.opacity=.5;b.title=lk?PF_LOCK_MSG:pfGenTip(n,e,PF.data)}})}
 }
 async function pfExport(n,e){
+  if(!expGuard('Portfolio (Excel)',{emp:n.empId,nom:n.id}))return;
   if(!(await loadExcelJS()))throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
   const buf=await (await fetch('promotion-template.xlsx',{cache:'no-store'})).arrayBuffer(),wb=new ExcelJS.Workbook();await wb.xlsx.load(buf);
   const d=PF.data,g=(p,def)=>{const v=pfGet(d,p);return v==null||v===''?(def==null?'':def):v};
@@ -2111,6 +2172,7 @@ function pfGenTip(n,e,d){const c=pfCompleteness(d,n,e);if(c.done)return '';let p
 const PF_LOCK_MSG='HR Agent อนุมัติรายการนี้แล้ว — ไม่สามารถ Gen Portfolio (PDF) ได้อีก';
 async function pfGenPdf(n,e,d,opt){
   if(pfGenLocked(n))throw new Error(PF_LOCK_MSG);
+  audit('export_pdf',n.empId,{nom:n.id});
   opt=opt||{};if(!(await loadHtml2Pdf()))throw new Error('โหลดไลบรารี PDF ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
   const comp=pfCompleteness(d,n,e),wrap=document.createElement('div'),el=document.createElement('div');/* วางเนื้อหาที่ตำแหน่ง 0,0 (ไม่ใช้ left:-12000px ซึ่งทำให้ภาพถูกเลื่อน/ตัดขอบ) แล้วคลุมด้วยฉากสีขาวไว้ไม่ให้ผู้ใช้เห็น */
   const sy=window.scrollY||0,cover=document.createElement('div');window.scrollTo(0,0);
@@ -2121,6 +2183,7 @@ async function pfGenPdf(n,e,d,opt){
     if(opt.blob)return await job.outputPdf('blob');await job.save()}finally{wrap.remove();cover.remove();window.scrollTo(0,sy)}
 }
 function exportNoms(){
+  if(!expGuard('รายการเสนอชื่อ (Excel)',{rows:(db.noms||[]).length}))return;
   const rows=db.noms.map(n=>{const e=empOf(n.empId)||{};return{วันที่เสนอ:n.date,รหัส:n.empId,'ชื่อ-สกุล':e.name,ฝ่าย:e.dept,ตำแหน่งเดิม:n.fromPos,'Level เดิม':n.fromLevel,ตำแหน่งที่เสนอ:n.toPos,'Level ที่เสนอ':n.toLevel,เกรดเฉลี่ย:n.snap?.avg!=null?Math.round(n.snap.avg*100)/100:'',
     'คุณสมบัติที่ผ่าน':(n.checks||[]).length?`${(n.checks||[]).filter(Boolean).length}/${n.checks.length}`:'',เหตุผล:n.why,ผู้เสนอ:n.by,สถานะ:n.status,หมายเหตุ:n.note}});
   if(!rows.length)return alert('ยังไม่มีรายการเสนอชื่อ');

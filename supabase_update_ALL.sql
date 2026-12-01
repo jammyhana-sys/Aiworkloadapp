@@ -4987,3 +4987,860 @@ revoke all on function public.promo_is_nominator() from public, anon;
 grant execute on function public.promo_is_nominator() to authenticated;
 
 select count(distinct emp_id) as approvers_who_can_nominate from public.promo_flow_approvers;
+
+-- v242: ประวัติการฝึกอบรมรายพนักงาน (นำเข้าจาก Excel TRAINING RECORD) — แยกตารางจากข้อมูลพนักงาน
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub65.sql) — รันซ้ำได้
+-- สิทธิ์: อ่านได้เฉพาะพนักงานในขอบเขตของผู้ใช้ (เหมือนผลประเมิน Competency) · นำเข้า/แก้ไขได้เฉพาะผู้มีสิทธิ์จัดการและขอบเขตทั้งหมด
+
+create table if not exists public.promo_training (
+  emp_id text primary key, rows jsonb not null default '[]'::jsonb, src text, updated_at timestamptz not null default now()
+);
+alter table public.promo_training enable row level security;
+drop policy if exists promo_training_sel on public.promo_training;
+create policy promo_training_sel on public.promo_training for select to authenticated
+  using (public.can_promo('view') and public.promo_emp_in_scope(emp_id));
+drop policy if exists promo_training_ins on public.promo_training;
+create policy promo_training_ins on public.promo_training for insert to authenticated
+  with check (public.can_promo('manage') and public.promo_scope_all());
+drop policy if exists promo_training_upd on public.promo_training;
+create policy promo_training_upd on public.promo_training for update to authenticated
+  using (public.can_promo('manage') and public.promo_scope_all()) with check (public.can_promo('manage') and public.promo_scope_all());
+drop policy if exists promo_training_del on public.promo_training;
+create policy promo_training_del on public.promo_training for delete to authenticated
+  using (public.can_promo('manage') and public.promo_scope_all());
+revoke all on public.promo_training from anon;
+grant select, insert, update, delete on public.promo_training to authenticated;
+
+select count(*) as training_rows from public.promo_training;
+
+
+-- v250: พนักงาน 1 คน มีรายการเสนอชื่อได้ "รายการเดียวตลอดไป" (ไม่ใช่แค่รายการที่ยังดำเนินอยู่)
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub66.sql) — รันซ้ำได้
+-- 1) ลบรายการซ้ำเดิม เก็บ 1 รายการต่อพนักงาน: ให้รายการที่ยังดำเนินอยู่ก่อน แล้วจึงเลือกรายการที่แก้ไขล่าสุด
+--    (ลบเฉพาะแถวที่ซ้ำพร้อมแฟ้ม Portfolio และประวัติของแถวนั้น — ไฟล์แนบใน Storage ไม่ถูกลบ)
+-- 2) สร้างดัชนี unique ตาม emp_id ให้ฐานข้อมูลกันซ้ำให้อีกชั้น
+-- 3) ฟังก์ชัน promo_nom_reopen: เปิดรายการเดิม (ยกเลิก/ไม่ผ่านการพิจารณา) กลับเป็นร่าง แทนการสร้างรายการใหม่
+
+with ranked as (
+  select id, row_number() over (partition by emp_id order by (status in ('ยกเลิก', 'ไม่ผ่านการพิจารณา')), updated_at desc nulls last, id desc) rn
+  from public.promo_nominations)
+delete from public.promo_portfolio where nom_id in (select id from ranked where rn > 1);
+
+with ranked as (
+  select id, row_number() over (partition by emp_id order by (status in ('ยกเลิก', 'ไม่ผ่านการพิจารณา')), updated_at desc nulls last, id desc) rn
+  from public.promo_nominations)
+delete from public.promo_nom_log where nom_id in (select id from ranked where rn > 1);
+
+with ranked as (
+  select id, row_number() over (partition by emp_id order by (status in ('ยกเลิก', 'ไม่ผ่านการพิจารณา')), updated_at desc nulls last, id desc) rn
+  from public.promo_nominations)
+delete from public.promo_nominations where id in (select id from ranked where rn > 1);
+
+drop index if exists public.promo_nom_one_active;
+create unique index if not exists promo_nom_one_per_emp on public.promo_nominations (emp_id);
+
+create or replace function public.promo_nom_reopen(p_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n public.promo_nominations%rowtype;
+begin
+  select * into n from public.promo_nominations where id = p_id;
+  if not found then raise exception 'NOT_FOUND:ไม่พบรายการ'; end if;
+  if not public.promo_can_nominate(n.emp_id) then raise exception 'FORBIDDEN:ไม่มีสิทธิ์'; end if;
+  if n.status not in ('ยกเลิก', 'ไม่ผ่านการพิจารณา') then raise exception 'BAD_STATE:เปิดใหม่ได้เฉพาะรายการที่ยกเลิก หรือไม่ผ่านการพิจารณา'; end if;
+  perform set_config('promo.rpc', '1', true);
+  update public.promo_nominations set status = 'ร่าง', step = 0, updated_at = now() where id = p_id;
+  perform public.promo_nom_log_add(p_id, null, '', 'reopen', '');
+  return jsonb_build_object('status', 'ร่าง', 'step', 0);
+end $$;
+revoke all on function public.promo_nom_reopen(text) from public, anon;
+grant execute on function public.promo_nom_reopen(text) to authenticated;
+
+select count(*) as nominations, count(distinct emp_id) as employees from public.promo_nominations;
+
+
+-- v253: สิทธิ์เห็นข้อมูลของผู้อนุมัติ "ตามระดับของขั้นที่ถูกมอบชื่อ"
+--   เดิม: เห็นเฉพาะหน่วยงานของช่องที่ถูกมอบ (หน่วยงาน × ขั้น) เท่านั้น
+--   ใหม่: แต่ละขั้นกำหนด "ระดับที่เห็น" ได้ — scope = ตามช่องที่มอบ · dept = ทั้งฝ่าย · line = ทั้งสายงาน · group = ทั้งกลุ่มงาน · all = ทั้งบริษัท
+--   เช่น ผจก.ฝ่าย (ขั้น 1) เห็นทั้งฝ่ายของตน · ผจก.สายงาน (ขั้น 2) เห็นทุกฝ่ายภายใต้สายงานนั้น · Asst./C-Level (ขั้น 3) เห็นทั้งกลุ่มงาน · ขั้นที่ 4 ขึ้นไป เห็นตามช่องที่มอบ
+--   หมายเหตุ: ระดับที่เห็นมีผลกับ "การดูข้อมูล" เท่านั้น — สิทธิ์อนุมัติและเสนอชื่อยังตามช่อง (หน่วยงาน × ขั้น) ที่มอบเหมือนเดิม
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub67.sql) — รันซ้ำได้ (ไม่ทับระดับที่ตั้งไว้แล้ว)
+
+alter table public.promo_flow_steps add column if not exists view_level text;
+
+with o as (select step_no, row_number() over (order by coalesce(ord, step_no), step_no) rn from public.promo_flow_steps where active)
+update public.promo_flow_steps s set view_level = case o.rn when 1 then 'dept' when 2 then 'line' when 3 then 'group' else 'scope' end
+  from o where o.step_no = s.step_no and s.view_level is null;
+update public.promo_flow_steps set view_level = 'scope' where view_level is null;
+
+create or replace function public.promo_in_scope(g text, l text, d text, sec text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_super_admin()
+      or exists (select 1 from public.module_access m where m.module = 'promo' and m.emp_id = public.promo_emp_id() and public.promo_scope_match(m.scope, g, l, d, sec))
+      or exists (
+           select 1 from public.promo_flow_approvers a join public.promo_flow_steps s on s.step_no = a.step_no and s.active
+            where a.emp_id = public.promo_emp_id()
+              and ( public.promo_scope_match(a.scope, g, l, d, sec)
+                 or coalesce(s.view_level, 'scope') = 'all'
+                 or ( coalesce(s.view_level, 'scope') in ('dept', 'line', 'group')
+                      and exists (select 1 from public.promo_employees x
+                                   where public.promo_scope_match(a.scope, x.group_code, x.line_code, x.dept_code, x.section_name)
+                                     and ( (s.view_level = 'dept'  and coalesce(x.dept_code, '')  <> '' and x.dept_code  = d)
+                                        or (s.view_level = 'line'  and coalesce(x.line_code, '')  <> '' and x.line_code  = l)
+                                        or (s.view_level = 'group' and coalesce(x.group_code, '') <> '' and x.group_code = g)))))
+           )
+$$;
+
+select view_level, count(*) as steps from public.promo_flow_steps group by view_level order by 1;
+
+
+-- v254: JD (ใบกำหนดหน้าที่งาน) รายพนักงาน — นำเข้าจากไฟล์ .docx ในหน้า นำเข้า/ตั้งค่า เพื่อดึงลงช่อง "ตำแหน่งปัจจุบัน" ในแฟ้ม Portfolio
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub68.sql) — รันซ้ำได้
+-- สิทธิ์: อ่านได้เฉพาะพนักงานในขอบเขตของผู้ใช้ · นำเข้า/แก้ไขได้เฉพาะผู้มีสิทธิ์จัดการและขอบเขตทั้งหมด
+
+create table if not exists public.promo_jd (
+  emp_id text primary key, data jsonb not null default '{}'::jsonb, src text, updated_at timestamptz not null default now()
+);
+alter table public.promo_jd enable row level security;
+drop policy if exists promo_jd_sel on public.promo_jd;
+create policy promo_jd_sel on public.promo_jd for select to authenticated
+  using (public.can_promo('view') and public.promo_emp_in_scope(emp_id));
+drop policy if exists promo_jd_ins on public.promo_jd;
+create policy promo_jd_ins on public.promo_jd for insert to authenticated
+  with check (public.can_promo('manage') and public.promo_scope_all());
+drop policy if exists promo_jd_upd on public.promo_jd;
+create policy promo_jd_upd on public.promo_jd for update to authenticated
+  using (public.can_promo('manage') and public.promo_scope_all()) with check (public.can_promo('manage') and public.promo_scope_all());
+drop policy if exists promo_jd_del on public.promo_jd;
+create policy promo_jd_del on public.promo_jd for delete to authenticated
+  using (public.can_promo('manage') and public.promo_scope_all());
+revoke all on public.promo_jd from anon;
+grant select, insert, update, delete on public.promo_jd to authenticated;
+
+select count(*) as jd_rows from public.promo_jd;
+
+
+-- v259: ผู้อนุมัติที่เป็นคนเดียวกับพนักงานที่ถูกเสนอ อนุมัติ/ส่งกลับ/ไม่อนุมัติรายการของตัวเองได้ (เดิมถูกกันไว้ SELF)
+-- ยังต้องเป็นผู้อนุมัติของขั้นนั้นตามช่อง (หน่วยงาน × ขั้น) เหมือนเดิม และทุกการดำเนินการบันทึกในประวัติ
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub69.sql) — รันซ้ำได้
+
+create or replace function public.promo_nom_decide(p_id text, p_action text, p_note text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n public.promo_nominations%rowtype; cur public.promo_flow_steps%rowtype; nx int; v_emp text := public.promo_emp_id(); ok boolean;
+begin
+  select * into n from public.promo_nominations where id = p_id;
+  if not found then raise exception 'NOT_FOUND:ไม่พบรายการ'; end if;
+  if n.status <> 'เสนอแล้ว' or n.step <= 0 then raise exception 'BAD_STATE:รายการนี้ไม่ได้อยู่ระหว่างรออนุมัติ'; end if;
+  if p_action not in ('approve', 'reject', 'return') then raise exception 'BAD_ACTION'; end if;
+  if p_action in ('reject', 'return') and coalesce(trim(p_note), '') = '' then raise exception 'NOTE_REQUIRED:ต้องระบุเหตุผล'; end if;
+  select * into cur from public.promo_flow_steps where step_no = n.step;
+  ok := public.is_super_admin() or exists (select 1 from public.promo_flow_approvers a join public.promo_employees e on e.emp_id = n.emp_id
+        where a.step_no = n.step and a.emp_id = v_emp and public.promo_scope_match(a.scope, e.group_code, e.line_code, e.dept_code, e.section_name));
+  if not ok then raise exception 'FORBIDDEN:ไม่ใช่ผู้อนุมัติขั้นนี้ของพนักงานคนนี้'; end if;
+  perform set_config('promo.rpc', '1', true);
+  if p_action = 'approve' then
+    select s.step_no into nx from public.promo_flow_steps s where s.active and (s.ord, s.step_no) > (cur.ord, cur.step_no) order by s.ord, s.step_no limit 1;
+    if nx is null then update public.promo_nominations set status = 'ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+    else update public.promo_nominations set step = nx, updated_at = now() where id = p_id; end if;
+  elsif p_action = 'reject' then
+    update public.promo_nominations set status = 'ไม่ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+  else
+    update public.promo_nominations set status = 'ร่าง', step = 0, updated_at = now() where id = p_id;
+  end if;
+  perform public.promo_nom_log_add(p_id, n.step, cur.name, p_action, case when v_emp is not null and v_emp = n.emp_id then '[ผู้อนุมัติเป็นผู้ถูกเสนอเอง] ' else '' end || coalesce(p_note, ''));
+  return (select jsonb_build_object('status', status, 'step', step) from public.promo_nominations where id = p_id);
+end $$;
+revoke all on function public.promo_nom_decide(text, text, text) from public, anon;
+grant execute on function public.promo_nom_decide(text, text, text) to authenticated;
+
+select 'ok' as promo_nom_decide_self_approval_enabled;
+
+
+-- v268: ชั่วโมงการเรียนรู้แบบ 70:20:10 — บันทึกการเรียนรู้รายพนักงานจากแผนการเรียนรู้และพัฒนาบุคลากร (IDP) รายฝ่าย
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub70.sql) — รันซ้ำได้
+-- สิทธิ์: อ่านได้เฉพาะพนักงานในขอบเขตของผู้ใช้ · นำเข้า/แก้ไขได้เฉพาะผู้มีสิทธิ์จัดการและขอบเขตทั้งหมด
+
+create table if not exists public.promo_idp (
+  emp_id text primary key, rows jsonb not null default '[]'::jsonb, src text, updated_at timestamptz not null default now()
+);
+alter table public.promo_idp enable row level security;
+drop policy if exists promo_idp_sel on public.promo_idp;
+create policy promo_idp_sel on public.promo_idp for select to authenticated
+  using (public.can_promo('view') and public.promo_emp_in_scope(emp_id));
+drop policy if exists promo_idp_ins on public.promo_idp;
+create policy promo_idp_ins on public.promo_idp for insert to authenticated
+  with check (public.can_promo('manage') and public.promo_scope_all());
+drop policy if exists promo_idp_upd on public.promo_idp;
+create policy promo_idp_upd on public.promo_idp for update to authenticated
+  using (public.can_promo('manage') and public.promo_scope_all()) with check (public.can_promo('manage') and public.promo_scope_all());
+drop policy if exists promo_idp_del on public.promo_idp;
+create policy promo_idp_del on public.promo_idp for delete to authenticated
+  using (public.can_promo('manage') and public.promo_scope_all());
+revoke all on public.promo_idp from anon;
+grant select, insert, update, delete on public.promo_idp to authenticated;
+
+select count(*) as idp_rows from public.promo_idp;
+
+
+-- v269: ขั้นอนุมัติที่ "ไม่มีผู้อนุมัติในขอบเขตของพนักงานคนนั้น" ให้ข้ามไปขั้นถัดไปอัตโนมัติ
+--   เดิม: รายการไปค้างที่ขั้นที่ไม่มีผู้อนุมัติ (เช่น Asst./C-Level ที่ยังไม่ได้กำหนดชื่อให้ฝ่ายนี้) จนกว่า Super Admin จะอนุมัติแทน
+--   ใหม่: ตอนส่งขออนุมัติ/ตอนอนุมัติ ระบบเลือกขั้นถัดไปที่มีผู้อนุมัติในขอบเขตจริง และบันทึกการข้ามขั้นในประวัติ (action = skip)
+--   ถ้าไม่เหลือขั้นใดที่มีผู้อนุมัติ → ผ่านการพิจารณา · มีฟังก์ชัน promo_nom_autoskip ไว้เลื่อนรายการที่ค้างอยู่เดิม
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub71.sql) — รันซ้ำได้
+
+create or replace function public.promo_step_has_approver(p_step int, p_emp text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.promo_flow_approvers a join public.promo_employees e on e.emp_id = p_emp
+                  where a.step_no = p_step and public.promo_scope_match(a.scope, e.group_code, e.line_code, e.dept_code, e.section_name))
+$$;
+revoke all on function public.promo_step_has_approver(int, text) from public, anon;
+grant execute on function public.promo_step_has_approver(int, text) to authenticated;
+
+-- ส่งขออนุมัติ: เริ่มที่ขั้นแรกที่มีผู้อนุมัติในขอบเขตของพนักงาน (ข้ามขั้นก่อนหน้าที่ไม่มี)
+create or replace function public.promo_nom_submit(p_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n public.promo_nominations%rowtype; s public.promo_flow_steps%rowtype; sk public.promo_flow_steps%rowtype;
+begin
+  select * into n from public.promo_nominations where id = p_id;
+  if not found then raise exception 'NOT_FOUND:ไม่พบรายการ'; end if;
+  if not public.promo_can_nominate(n.emp_id) then raise exception 'FORBIDDEN:ไม่มีสิทธิ์'; end if;
+  if n.status <> 'ร่าง' then raise exception 'BAD_STATE:ส่งขออนุมัติได้เฉพาะรายการสถานะ ร่าง'; end if;
+  if not exists (select 1 from public.promo_flow_steps where active) then raise exception 'NO_FLOW:ยังไม่ได้กำหนดขั้นตอนอนุมัติ'; end if;
+  select * into s from public.promo_flow_steps st where st.active and public.promo_step_has_approver(st.step_no, n.emp_id) order by st.ord, st.step_no limit 1;
+  if not found then raise exception 'NO_APPROVER:ยังไม่มีผู้อนุมัติขั้นใดในขอบเขตของพนักงานคนนี้ — ให้ Super Admin กำหนดผู้อนุมัติใน Flow ก่อน'; end if;
+  perform set_config('promo.rpc', '1', true);
+  update public.promo_nominations set status = 'เสนอแล้ว', step = s.step_no, updated_at = now() where id = p_id;
+  perform public.promo_nom_log_add(p_id, s.step_no, s.name, 'submit', '');
+  for sk in select * from public.promo_flow_steps x where x.active and (x.ord, x.step_no) < (s.ord, s.step_no) order by x.ord, x.step_no loop
+    perform public.promo_nom_log_add(p_id, sk.step_no, sk.name, 'skip', 'ข้ามขั้น (ไม่มีผู้อนุมัติในขอบเขต)');
+  end loop;
+  return jsonb_build_object('status', 'เสนอแล้ว', 'step', s.step_no);
+end $$;
+revoke all on function public.promo_nom_submit(text) from public, anon;
+grant execute on function public.promo_nom_submit(text) to authenticated;
+
+-- อนุมัติ/ส่งกลับ/ไม่อนุมัติ: เมื่ออนุมัติ ข้ามขั้นถัดไปที่ไม่มีผู้อนุมัติในขอบเขต
+create or replace function public.promo_nom_decide(p_id text, p_action text, p_note text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n public.promo_nominations%rowtype; cur public.promo_flow_steps%rowtype; nxs public.promo_flow_steps%rowtype; sk public.promo_flow_steps%rowtype;
+        v_emp text := public.promo_emp_id(); ok boolean; has_nx boolean := false;
+begin
+  select * into n from public.promo_nominations where id = p_id;
+  if not found then raise exception 'NOT_FOUND:ไม่พบรายการ'; end if;
+  if n.status <> 'เสนอแล้ว' or n.step <= 0 then raise exception 'BAD_STATE:รายการนี้ไม่ได้อยู่ระหว่างรออนุมัติ'; end if;
+  if p_action not in ('approve', 'reject', 'return') then raise exception 'BAD_ACTION'; end if;
+  if p_action in ('reject', 'return') and coalesce(trim(p_note), '') = '' then raise exception 'NOTE_REQUIRED:ต้องระบุเหตุผล'; end if;
+  select * into cur from public.promo_flow_steps where step_no = n.step;
+  ok := public.is_super_admin() or exists (select 1 from public.promo_flow_approvers a join public.promo_employees e on e.emp_id = n.emp_id
+        where a.step_no = n.step and a.emp_id = v_emp and public.promo_scope_match(a.scope, e.group_code, e.line_code, e.dept_code, e.section_name));
+  if not ok then raise exception 'FORBIDDEN:ไม่ใช่ผู้อนุมัติขั้นนี้ของพนักงานคนนี้'; end if;
+  perform set_config('promo.rpc', '1', true);
+  if p_action = 'approve' then
+    select * into nxs from public.promo_flow_steps s where s.active and (s.ord, s.step_no) > (cur.ord, cur.step_no) and public.promo_step_has_approver(s.step_no, n.emp_id) order by s.ord, s.step_no limit 1;
+    has_nx := found;
+    if not has_nx then update public.promo_nominations set status = 'ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+    else update public.promo_nominations set step = nxs.step_no, updated_at = now() where id = p_id; end if;
+  elsif p_action = 'reject' then
+    update public.promo_nominations set status = 'ไม่ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+  else
+    update public.promo_nominations set status = 'ร่าง', step = 0, updated_at = now() where id = p_id;
+  end if;
+  perform public.promo_nom_log_add(p_id, n.step, cur.name, p_action, case when v_emp is not null and v_emp = n.emp_id then '[ผู้อนุมัติเป็นผู้ถูกเสนอเอง] ' else '' end || coalesce(p_note, ''));
+  if p_action = 'approve' then
+    for sk in select * from public.promo_flow_steps s where s.active and (s.ord, s.step_no) > (cur.ord, cur.step_no)
+                 and (not has_nx or (s.ord, s.step_no) < (nxs.ord, nxs.step_no)) order by s.ord, s.step_no loop
+      perform public.promo_nom_log_add(p_id, sk.step_no, sk.name, 'skip', 'ข้ามขั้น (ไม่มีผู้อนุมัติในขอบเขต)');
+    end loop;
+  end if;
+  return (select jsonb_build_object('status', status, 'step', step) from public.promo_nominations where id = p_id);
+end $$;
+revoke all on function public.promo_nom_decide(text, text, text) from public, anon;
+grant execute on function public.promo_nom_decide(text, text, text) to authenticated;
+
+-- เลื่อนรายการที่ค้างอยู่ที่ขั้นซึ่งไม่มีผู้อนุมัติในขอบเขต (เรียกจากแอปอัตโนมัติ) — ผู้ที่เห็นรายการเรียกได้ และทำได้เฉพาะ "ข้ามขั้นที่ไม่มีผู้อนุมัติ" เท่านั้น
+create or replace function public.promo_nom_autoskip(p_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n public.promo_nominations%rowtype; cur public.promo_flow_steps%rowtype; nxs public.promo_flow_steps%rowtype; has_nx boolean;
+begin
+  select * into n from public.promo_nominations where id = p_id;
+  if not found then raise exception 'NOT_FOUND:ไม่พบรายการ'; end if;
+  if not (public.can_promo('view') and public.promo_emp_in_scope(n.emp_id)) then raise exception 'FORBIDDEN:ไม่มีสิทธิ์'; end if;
+  perform set_config('promo.rpc', '1', true);
+  loop
+    if n.status <> 'เสนอแล้ว' or n.step <= 0 then exit; end if;
+    if public.promo_step_has_approver(n.step, n.emp_id) then exit; end if;
+    select * into cur from public.promo_flow_steps where step_no = n.step;
+    perform public.promo_nom_log_add(p_id, n.step, coalesce(cur.name, ''), 'skip', 'ข้ามขั้น (ไม่มีผู้อนุมัติในขอบเขต)');
+    select * into nxs from public.promo_flow_steps s where s.active and (s.ord, s.step_no) > (cur.ord, cur.step_no) and public.promo_step_has_approver(s.step_no, n.emp_id) order by s.ord, s.step_no limit 1;
+    has_nx := found;
+    if not has_nx then update public.promo_nominations set status = 'ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+    else update public.promo_nominations set step = nxs.step_no, updated_at = now() where id = p_id; end if;
+    select * into n from public.promo_nominations where id = p_id;
+  end loop;
+  return jsonb_build_object('status', n.status, 'step', n.step);
+end $$;
+revoke all on function public.promo_nom_autoskip(text) from public, anon;
+grant execute on function public.promo_nom_autoskip(text) to authenticated;
+
+select 'ok' as skip_steps_without_approver_enabled;
+
+
+-- ===== hub73 =====
+-- v290: ฐานข้อมูลโครงสร้างองค์กร (กลุ่มงาน › สายงาน › ฝ่าย › แผนก) + สังกัดพนักงานที่แก้ไขได้ (Super Admin)
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub72.sql) — รันซ้ำได้
+--  * promo_org_units  = ตารางหน่วยงาน (อ่านได้ทุกคนที่มีสิทธิ์ดู · แก้ไขได้เฉพาะ Super Admin)
+--  * promo_emp_org    = สังกัดของพนักงานที่ถูกแก้ไข (เก็บแยก เพื่อให้ "นำเข้า Excel ใหม่" ไม่ทับสังกัดที่แก้ไว้)
+--  * promo_org_apply_rows(rows) = บันทึกสังกัด + อัปเดต promo_employees (คอลัมน์ที่ใช้คำนวณสิทธิ์ + data) ในครั้งเดียว
+--  * promo_import ถูกปรับให้ re-apply สังกัดที่แก้ไว้ทุกครั้งหลังนำเข้า
+
+create table if not exists public.promo_org_units (
+  id text primary key, data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now()
+);
+create table if not exists public.promo_emp_org (
+  emp_id text primary key, data jsonb not null default '{}'::jsonb, updated_by text, updated_at timestamptz not null default now()
+);
+alter table public.promo_org_units enable row level security;
+alter table public.promo_emp_org enable row level security;
+
+drop policy if exists promo_org_units_sel on public.promo_org_units;
+create policy promo_org_units_sel on public.promo_org_units for select to authenticated using (public.can_promo('view'));
+drop policy if exists promo_org_units_ins on public.promo_org_units;
+create policy promo_org_units_ins on public.promo_org_units for insert to authenticated with check (public.is_super_admin());
+drop policy if exists promo_org_units_upd on public.promo_org_units;
+create policy promo_org_units_upd on public.promo_org_units for update to authenticated using (public.is_super_admin()) with check (public.is_super_admin());
+drop policy if exists promo_org_units_del on public.promo_org_units;
+create policy promo_org_units_del on public.promo_org_units for delete to authenticated using (public.is_super_admin());
+
+drop policy if exists promo_emp_org_sel on public.promo_emp_org;
+create policy promo_emp_org_sel on public.promo_emp_org for select to authenticated using (public.is_super_admin());
+-- (เขียนผ่านฟังก์ชัน promo_org_apply_rows เท่านั้น)
+
+revoke all on public.promo_org_units from anon;
+revoke all on public.promo_emp_org from anon;
+grant select, insert, update, delete on public.promo_org_units to authenticated;
+grant select on public.promo_emp_org to authenticated;
+
+-- ใช้สังกัดที่แก้ไขไว้กับ promo_employees (เรียกภายใน ไม่เปิดให้เรียกตรง)
+create or replace function public.promo_org_reapply() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  update public.promo_employees e set
+    group_code = coalesce(o.data->>'groupCode', ''), line_code = coalesce(o.data->>'lineCode', ''),
+    dept_code = coalesce(o.data->>'deptCode', ''), section_name = coalesce(o.data->>'section', ''),
+    dept = coalesce(o.data->>'dept', ''),
+    data = e.data || jsonb_build_object(
+      'group', coalesce(o.data->>'group', ''), 'groupCode', coalesce(o.data->>'groupCode', ''),
+      'line', coalesce(o.data->>'line', ''), 'lineCode', coalesce(o.data->>'lineCode', ''),
+      'dept', coalesce(o.data->>'dept', ''), 'deptCode', coalesce(o.data->>'deptCode', ''),
+      'section', coalesce(o.data->>'section', '')),
+    updated_at = now()
+  from public.promo_emp_org o where o.emp_id = e.emp_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.promo_org_reapply() from public, anon, authenticated;
+
+create or replace function public.promo_org_apply_rows(p_rows jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; n int := 0;
+begin
+  if not public.is_super_admin() then raise exception 'FORBIDDEN:เฉพาะ Super Admin เท่านั้นที่แก้ไขสังกัดพนักงานได้'; end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'BAD:รูปแบบข้อมูลไม่ถูกต้อง'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    if coalesce(r->>'id', '') = '' then continue; end if;
+    insert into public.promo_emp_org (emp_id, data, updated_by, updated_at)
+      values (r->>'id', r, coalesce(public.promo_emp_id(), ''), now())
+    on conflict (emp_id) do update set data = excluded.data, updated_by = excluded.updated_by, updated_at = now();
+    n := n + 1;
+  end loop;
+  perform public.promo_org_reapply();
+  return n;
+end $$;
+revoke all on function public.promo_org_apply_rows(jsonb) from public, anon;
+grant execute on function public.promo_org_apply_rows(jsonb) to authenticated;
+
+-- นำเข้า Excel ใหม่: เหมือนเดิม + re-apply สังกัดที่ Super Admin แก้ไขไว้ (ไม่ถูกทับ)
+create or replace function public.promo_import(p_emps jsonb, p_reqs jsonb default '[]'::jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int := 0; m int := 0;
+begin
+  if not (public.can_promo('manage') and public.promo_scope_all()) then raise exception 'FORBIDDEN:นำเข้าได้เฉพาะผู้ที่มีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด'; end if;
+  if jsonb_typeof(p_emps) <> 'array' or jsonb_array_length(p_emps) = 0 then raise exception 'EMPTY:ไม่มีข้อมูลพนักงาน'; end if;
+  delete from public.promo_employees where true;
+  insert into public.promo_employees (emp_id, level, dept, group_code, line_code, dept_code, section_name, data)
+  select e->>'id', coalesce((e->>'level')::int, 0), coalesce(e->>'dept', ''), coalesce(e->>'groupCode', ''), coalesce(e->>'lineCode', ''), coalesce(e->>'deptCode', ''), coalesce(e->>'section', ''), e
+    from jsonb_array_elements(p_emps) e where coalesce(e->>'id', '') <> ''
+  on conflict (emp_id) do update set level = excluded.level, dept = excluded.dept, group_code = excluded.group_code, line_code = excluded.line_code, dept_code = excluded.dept_code, section_name = excluded.section_name, data = excluded.data, updated_at = now();
+  get diagnostics n = row_count;
+  perform public.promo_org_reapply();
+  if jsonb_typeof(p_reqs) = 'array' and jsonb_array_length(p_reqs) > 0 then
+    delete from public.promo_reqs where true;
+    insert into public.promo_reqs (level, data) select (r->>'level')::int, r from jsonb_array_elements(p_reqs) r
+    on conflict (level) do update set data = excluded.data, updated_at = now();
+    get diagnostics m = row_count;
+  end if;
+  return jsonb_build_object('employees', n, 'reqs', m);
+end $$;
+revoke all on function public.promo_import(jsonb, jsonb) from public, anon;
+grant execute on function public.promo_import(jsonb, jsonb) to authenticated;
+
+select (select count(*) from public.promo_org_units) as org_units, (select count(*) from public.promo_emp_org) as emp_overrides;
+
+
+-- ===== hub74 =====
+-- v294: เพิ่มพนักงานจากรายงานข้อมูลพนักงานของ empeo (Super Admin) + นำเข้า Excel ใหม่ไม่ลบพนักงานที่เพิ่มจาก empeo
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub73.sql) — รันซ้ำได้
+
+create or replace function public.promo_emp_add_rows(p_rows jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  if not public.is_super_admin() then raise exception 'FORBIDDEN:เฉพาะ Super Admin เท่านั้นที่เพิ่มพนักงานได้'; end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'BAD:รูปแบบข้อมูลไม่ถูกต้อง'; end if;
+  insert into public.promo_employees (emp_id, level, dept, group_code, line_code, dept_code, section_name, data)
+  select e->>'id', coalesce((e->>'level')::int, 0), coalesce(e->>'dept', ''), coalesce(e->>'groupCode', ''), coalesce(e->>'lineCode', ''), coalesce(e->>'deptCode', ''), coalesce(e->>'section', ''), e
+    from jsonb_array_elements(p_rows) e where coalesce(e->>'id', '') <> ''
+  on conflict (emp_id) do nothing;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.promo_emp_add_rows(jsonb) from public, anon;
+grant execute on function public.promo_emp_add_rows(jsonb) to authenticated;
+
+-- นำเข้า Excel ใหม่: ไม่ลบพนักงานที่เพิ่มจาก empeo (data.src = 'empeo') + re-apply สังกัดที่แก้ไข/ยึดตาม empeo
+create or replace function public.promo_import(p_emps jsonb, p_reqs jsonb default '[]'::jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int := 0; m int := 0;
+begin
+  if not (public.can_promo('manage') and public.promo_scope_all()) then raise exception 'FORBIDDEN:นำเข้าได้เฉพาะผู้ที่มีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด'; end if;
+  if jsonb_typeof(p_emps) <> 'array' or jsonb_array_length(p_emps) = 0 then raise exception 'EMPTY:ไม่มีข้อมูลพนักงาน'; end if;
+  delete from public.promo_employees where coalesce(data->>'src', '') <> 'empeo';
+  insert into public.promo_employees (emp_id, level, dept, group_code, line_code, dept_code, section_name, data)
+  select e->>'id', coalesce((e->>'level')::int, 0), coalesce(e->>'dept', ''), coalesce(e->>'groupCode', ''), coalesce(e->>'lineCode', ''), coalesce(e->>'deptCode', ''), coalesce(e->>'section', ''), e
+    from jsonb_array_elements(p_emps) e where coalesce(e->>'id', '') <> ''
+  on conflict (emp_id) do update set level = excluded.level, dept = excluded.dept, group_code = excluded.group_code, line_code = excluded.line_code, dept_code = excluded.dept_code, section_name = excluded.section_name, data = excluded.data, updated_at = now();
+  get diagnostics n = row_count;
+  perform public.promo_org_reapply();
+  if jsonb_typeof(p_reqs) = 'array' and jsonb_array_length(p_reqs) > 0 then
+    delete from public.promo_reqs where true;
+    insert into public.promo_reqs (level, data) select (r->>'level')::int, r from jsonb_array_elements(p_reqs) r
+    on conflict (level) do update set data = excluded.data, updated_at = now();
+    get diagnostics m = row_count;
+  end if;
+  return jsonb_build_object('employees', n, 'reqs', m);
+end $$;
+revoke all on function public.promo_import(jsonb, jsonb) from public, anon;
+grant execute on function public.promo_import(jsonb, jsonb) to authenticated;
+
+select count(*) filter (where coalesce(data->>'src', '') = 'empeo') as from_empeo, count(*) as total from public.promo_employees;
+
+-- ===== hub75 =====
+-- v297: ประเภทพนักงาน (รายเดือน / รายวัน) + ประเภทการจ้าง — เก็บใน data ของพนักงาน และคงอยู่แม้นำเข้า Excel ใหม่
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub74.sql) — รันซ้ำได้
+
+create or replace function public.promo_org_reapply() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  update public.promo_employees e set
+    group_code = coalesce(o.data->>'groupCode', ''), line_code = coalesce(o.data->>'lineCode', ''),
+    dept_code = coalesce(o.data->>'deptCode', ''), section_name = coalesce(o.data->>'section', ''),
+    dept = coalesce(o.data->>'dept', ''),
+    data = e.data || jsonb_build_object(
+      'group', coalesce(o.data->>'group', ''), 'groupCode', coalesce(o.data->>'groupCode', ''),
+      'line', coalesce(o.data->>'line', ''), 'lineCode', coalesce(o.data->>'lineCode', ''),
+      'dept', coalesce(o.data->>'dept', ''), 'deptCode', coalesce(o.data->>'deptCode', ''),
+      'section', coalesce(o.data->>'section', ''))
+      || case when o.data ? 'payType' then jsonb_build_object('payType', coalesce(o.data->>'payType', '')) else '{}'::jsonb end
+      || case when o.data ? 'empType' then jsonb_build_object('empType', coalesce(o.data->>'empType', '')) else '{}'::jsonb end,
+    updated_at = now()
+  from public.promo_emp_org o where o.emp_id = e.emp_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.promo_org_reapply() from public, anon, authenticated;
+
+-- บันทึกแบบ "รวม" กับค่าเดิมของพนักงานคนนั้น (ย้ายสังกัดไม่ลบประเภทพนักงานที่ตั้งไว้ และกลับกัน)
+create or replace function public.promo_org_apply_rows(p_rows jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; n int := 0;
+begin
+  if not public.is_super_admin() then raise exception 'FORBIDDEN:เฉพาะ Super Admin เท่านั้นที่แก้ไขสังกัดพนักงานได้'; end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'BAD:รูปแบบข้อมูลไม่ถูกต้อง'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    if coalesce(r->>'id', '') = '' then continue; end if;
+    insert into public.promo_emp_org (emp_id, data, updated_by, updated_at)
+      values (r->>'id', r, coalesce(public.promo_emp_id(), ''), now())
+    on conflict (emp_id) do update set data = public.promo_emp_org.data || excluded.data, updated_by = excluded.updated_by, updated_at = now();
+    n := n + 1;
+  end loop;
+  perform public.promo_org_reapply();
+  return n;
+end $$;
+revoke all on function public.promo_org_apply_rows(jsonb) from public, anon;
+grant execute on function public.promo_org_apply_rows(jsonb) to authenticated;
+
+select count(*) filter (where data ? 'payType') as with_pay_type, count(*) as total from public.promo_emp_org;
+
+-- ===== hub76 =====
+-- v310: ชื่อ-นามสกุลจาก empeo — ใส่ชื่อ/นามสกุล/คำนำหน้าให้ครบ และคงอยู่แม้นำเข้า Excel ใหม่
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub75.sql) — รันซ้ำได้
+create or replace function public.promo_org_reapply() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  update public.promo_employees e set
+    group_code = coalesce(o.data->>'groupCode', ''), line_code = coalesce(o.data->>'lineCode', ''),
+    dept_code = coalesce(o.data->>'deptCode', ''), section_name = coalesce(o.data->>'section', ''),
+    dept = coalesce(o.data->>'dept', ''),
+    data = e.data || jsonb_build_object(
+      'group', coalesce(o.data->>'group', ''), 'groupCode', coalesce(o.data->>'groupCode', ''),
+      'line', coalesce(o.data->>'line', ''), 'lineCode', coalesce(o.data->>'lineCode', ''),
+      'dept', coalesce(o.data->>'dept', ''), 'deptCode', coalesce(o.data->>'deptCode', ''),
+      'section', coalesce(o.data->>'section', ''))
+      || case when o.data ? 'payType' then jsonb_build_object('payType', coalesce(o.data->>'payType', '')) else '{}'::jsonb end
+      || case when o.data ? 'empType' then jsonb_build_object('empType', coalesce(o.data->>'empType', '')) else '{}'::jsonb end
+      || case when o.data ? 'name' then jsonb_build_object('name', coalesce(o.data->>'name', ''), 'first', coalesce(o.data->>'first', ''), 'last', coalesce(o.data->>'last', '')) else '{}'::jsonb end
+      || case when coalesce(o.data->>'nick', '') <> '' then jsonb_build_object('nick', o.data->>'nick') else '{}'::jsonb end,
+    updated_at = now()
+  from public.promo_emp_org o where o.emp_id = e.emp_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.promo_org_reapply() from public, anon, authenticated;
+select count(*) filter (where data ? 'name') as with_name_override, count(*) as total from public.promo_emp_org;
+
+-- ===== hub77 =====
+-- v313: ลบพนักงานออกจากฐานข้อมูล (Super Admin) — คนที่มีรายการเสนอชื่อไม่ถูกลบ · การนำเข้า Excel/empeo ครั้งต่อไปข้ามคนที่ลบไว้
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub76.sql) — รันซ้ำได้
+
+create table if not exists public.promo_emp_excluded (
+  emp_id text primary key, name text, deleted_by text, deleted_at timestamptz not null default now()
+);
+alter table public.promo_emp_excluded enable row level security;
+drop policy if exists promo_emp_excluded_all on public.promo_emp_excluded;
+create policy promo_emp_excluded_all on public.promo_emp_excluded for all to authenticated using (public.is_super_admin()) with check (public.is_super_admin());
+revoke all on public.promo_emp_excluded from anon;
+grant select, insert, update, delete on public.promo_emp_excluded to authenticated;
+
+create or replace function public.promo_emp_delete(p_ids jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id text; v_name text; v_del text[] := '{}'; v_blk text[] := '{}'; t text;
+begin
+  if not public.is_super_admin() then raise exception 'FORBIDDEN:เฉพาะ Super Admin เท่านั้นที่ลบพนักงานได้'; end if;
+  if jsonb_typeof(p_ids) <> 'array' then raise exception 'BAD:รูปแบบข้อมูลไม่ถูกต้อง'; end if;
+  for v_id in select jsonb_array_elements_text(p_ids) loop
+    if exists (select 1 from public.promo_nominations n where n.emp_id = v_id) then v_blk := v_blk || v_id; continue; end if;
+    select data->>'name' into v_name from public.promo_employees where emp_id = v_id;
+    delete from public.promo_employees where emp_id = v_id;
+    delete from public.promo_emp_org where emp_id = v_id;
+    foreach t in array array['promo_jd', 'promo_idp', 'promo_training', 'promo_competency'] loop
+      begin execute format('delete from public.%I where emp_id = $1', t) using v_id;
+      exception when undefined_table or undefined_column then null; end;
+    end loop;
+    insert into public.promo_emp_excluded (emp_id, name, deleted_by) values (v_id, v_name, coalesce(public.promo_emp_id(), ''))
+      on conflict (emp_id) do update set deleted_at = now();
+    v_del := v_del || v_id;
+  end loop;
+  return jsonb_build_object('deleted_ids', to_jsonb(v_del), 'blocked', to_jsonb(v_blk));
+end $$;
+revoke all on function public.promo_emp_delete(jsonb) from public, anon;
+grant execute on function public.promo_emp_delete(jsonb) to authenticated;
+
+-- นำเข้า Excel ใหม่: ข้ามพนักงานที่ถูกลบไว้
+create or replace function public.promo_import(p_emps jsonb, p_reqs jsonb default '[]'::jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int := 0; m int := 0;
+begin
+  if not (public.can_promo('manage') and public.promo_scope_all()) then raise exception 'FORBIDDEN:นำเข้าได้เฉพาะผู้ที่มีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด'; end if;
+  if jsonb_typeof(p_emps) <> 'array' or jsonb_array_length(p_emps) = 0 then raise exception 'EMPTY:ไม่มีข้อมูลพนักงาน'; end if;
+  delete from public.promo_employees where coalesce(data->>'src', '') <> 'empeo';
+  insert into public.promo_employees (emp_id, level, dept, group_code, line_code, dept_code, section_name, data)
+  select e->>'id', coalesce((e->>'level')::int, 0), coalesce(e->>'dept', ''), coalesce(e->>'groupCode', ''), coalesce(e->>'lineCode', ''), coalesce(e->>'deptCode', ''), coalesce(e->>'section', ''), e
+    from jsonb_array_elements(p_emps) e
+   where coalesce(e->>'id', '') <> '' and not exists (select 1 from public.promo_emp_excluded x where x.emp_id = e->>'id')
+  on conflict (emp_id) do update set level = excluded.level, dept = excluded.dept, group_code = excluded.group_code, line_code = excluded.line_code, dept_code = excluded.dept_code, section_name = excluded.section_name, data = excluded.data, updated_at = now();
+  get diagnostics n = row_count;
+  perform public.promo_org_reapply();
+  if jsonb_typeof(p_reqs) = 'array' and jsonb_array_length(p_reqs) > 0 then
+    delete from public.promo_reqs where true;
+    insert into public.promo_reqs (level, data) select (r->>'level')::int, r from jsonb_array_elements(p_reqs) r
+    on conflict (level) do update set data = excluded.data, updated_at = now();
+    get diagnostics m = row_count;
+  end if;
+  return jsonb_build_object('employees', n, 'reqs', m);
+end $$;
+revoke all on function public.promo_import(jsonb, jsonb) from public, anon;
+grant execute on function public.promo_import(jsonb, jsonb) to authenticated;
+
+select count(*) as excluded from public.promo_emp_excluded;
+
+
+-- v332: ยกเว้นพนักงานรายบุคคลจาก "ขอบเขตของแถว" ในหน้า Flow อนุมัติ (ไม่ลบพนักงาน ไม่แก้สังกัด — แค่ตัดการผูกสิทธิ์การมองเห็น/อนุมัติ)
+-- ผู้อนุมัติของแถวนั้น (ทุกขั้น) จะไม่เห็น / ไม่เสนอชื่อ / ไม่อนุมัติ พนักงานที่ถูกยกเว้น · ผู้อนุมัติของแถวอื่น (เช่น แถวที่ครอบคลุมกว้างกว่า) ยังมีผลตามปกติ
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub77.sql) — รันซ้ำได้
+
+create table if not exists public.promo_flow_excl (
+  scope_key text not null, emp_id text not null, by_emp text, created_at timestamptz not null default now(),
+  primary key (scope_key, emp_id)
+);
+alter table public.promo_flow_excl enable row level security;
+drop policy if exists promo_flow_excl_sel on public.promo_flow_excl;
+create policy promo_flow_excl_sel on public.promo_flow_excl for select to authenticated using (true);
+drop policy if exists promo_flow_excl_w on public.promo_flow_excl;
+create policy promo_flow_excl_w on public.promo_flow_excl for all to authenticated using (public.is_super_admin()) with check (public.is_super_admin());
+revoke all on public.promo_flow_excl from anon;
+grant select, insert, update, delete on public.promo_flow_excl to authenticated;
+
+-- ผู้อนุมัติแถว a_key ถูกยกเว้นพนักงาน p_emp หรือไม่
+create or replace function public.promo_excluded(a_key text, p_emp text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.promo_flow_excl x where x.scope_key = a_key and x.emp_id = p_emp)
+$$;
+revoke all on function public.promo_excluded(text, text) from public, anon;
+grant execute on function public.promo_excluded(text, text) to authenticated;
+
+-- การมองเห็นรายคน (แทน promo_in_scope(g,l,d,sec) เดิมสำหรับข้อมูลรายพนักงาน)
+create or replace function public.promo_in_scope_e(p_emp text, g text, l text, d text, sec text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_super_admin()
+      or exists (select 1 from public.module_access m where m.module = 'promo' and m.emp_id = public.promo_emp_id() and public.promo_scope_match(m.scope, g, l, d, sec))
+      or exists (
+           select 1 from public.promo_flow_approvers a join public.promo_flow_steps s on s.step_no = a.step_no and s.active
+            where a.emp_id = public.promo_emp_id()
+              and not public.promo_excluded(a.scope_key, p_emp)
+              and ( public.promo_scope_match(a.scope, g, l, d, sec)
+                 or coalesce(s.view_level, 'scope') = 'all'
+                 or ( coalesce(s.view_level, 'scope') in ('dept', 'line', 'group')
+                      and exists (select 1 from public.promo_employees x
+                                   where public.promo_scope_match(a.scope, x.group_code, x.line_code, x.dept_code, x.section_name)
+                                     and ( (s.view_level = 'dept'  and coalesce(x.dept_code, '')  <> '' and x.dept_code  = d)
+                                        or (s.view_level = 'line'  and coalesce(x.line_code, '')  <> '' and x.line_code  = l)
+                                        or (s.view_level = 'group' and coalesce(x.group_code, '') <> '' and x.group_code = g)))))
+           )
+$$;
+revoke all on function public.promo_in_scope_e(text, text, text, text, text) from public, anon;
+grant execute on function public.promo_in_scope_e(text, text, text, text, text) to authenticated;
+
+create or replace function public.promo_emp_in_scope(p_emp text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.promo_scope_all() or exists (select 1 from public.promo_employees e
+    where e.emp_id = p_emp and public.promo_in_scope_e(e.emp_id, e.group_code, e.line_code, e.dept_code, e.section_name))
+$$;
+
+drop policy if exists promo_employees_sel on public.promo_employees;
+create policy promo_employees_sel on public.promo_employees for select to authenticated
+  using (public.can_promo('view') and (public.promo_scope_all() or public.promo_in_scope_e(emp_id, group_code, line_code, dept_code, section_name)));
+
+-- สิทธิ์เสนอชื่อ
+create or replace function public.promo_can_nominate(p_emp text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_super_admin()
+      or (public.can_promo('manage') and public.promo_emp_in_scope(p_emp))
+      or exists (select 1 from public.promo_flow_approvers a
+                   join public.promo_flow_steps s on s.step_no = a.step_no and s.active
+                   join public.promo_employees e on e.emp_id = p_emp
+                  where a.emp_id = public.promo_emp_id()
+                    and not public.promo_excluded(a.scope_key, p_emp)
+                    and public.promo_scope_match(a.scope, e.group_code, e.line_code, e.dept_code, e.section_name))
+$$;
+revoke all on function public.promo_can_nominate(text) from public, anon;
+grant execute on function public.promo_can_nominate(text) to authenticated;
+
+-- ขั้นที่มีผู้อนุมัติ (ไม่นับแถวที่ยกเว้นพนักงานคนนั้น)
+create or replace function public.promo_step_has_approver(p_step int, p_emp text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.promo_flow_approvers a join public.promo_employees e on e.emp_id = p_emp
+                  where a.step_no = p_step and not public.promo_excluded(a.scope_key, p_emp)
+                    and public.promo_scope_match(a.scope, e.group_code, e.line_code, e.dept_code, e.section_name))
+$$;
+revoke all on function public.promo_step_has_approver(int, text) from public, anon;
+grant execute on function public.promo_step_has_approver(int, text) to authenticated;
+
+-- อนุมัติ/ส่งกลับ/ไม่อนุมัติ: ผู้อนุมัติของแถวที่ยกเว้นพนักงานคนนั้น ทำรายการไม่ได้
+create or replace function public.promo_nom_decide(p_id text, p_action text, p_note text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n public.promo_nominations%rowtype; cur public.promo_flow_steps%rowtype; nxs public.promo_flow_steps%rowtype; sk public.promo_flow_steps%rowtype;
+        v_emp text := public.promo_emp_id(); ok boolean; has_nx boolean := false;
+begin
+  select * into n from public.promo_nominations where id = p_id;
+  if not found then raise exception 'NOT_FOUND:ไม่พบรายการ'; end if;
+  if n.status <> 'เสนอแล้ว' or n.step <= 0 then raise exception 'BAD_STATE:รายการนี้ไม่ได้อยู่ระหว่างรออนุมัติ'; end if;
+  if p_action not in ('approve', 'reject', 'return') then raise exception 'BAD_ACTION'; end if;
+  if p_action in ('reject', 'return') and coalesce(trim(p_note), '') = '' then raise exception 'NOTE_REQUIRED:ต้องระบุเหตุผล'; end if;
+  select * into cur from public.promo_flow_steps where step_no = n.step;
+  ok := public.is_super_admin() or exists (select 1 from public.promo_flow_approvers a join public.promo_employees e on e.emp_id = n.emp_id
+        where a.step_no = n.step and a.emp_id = v_emp and not public.promo_excluded(a.scope_key, n.emp_id)
+          and public.promo_scope_match(a.scope, e.group_code, e.line_code, e.dept_code, e.section_name));
+  if not ok then raise exception 'FORBIDDEN:ไม่ใช่ผู้อนุมัติขั้นนี้ของพนักงานคนนี้'; end if;
+  perform set_config('promo.rpc', '1', true);
+  if p_action = 'approve' then
+    select * into nxs from public.promo_flow_steps s where s.active and (s.ord, s.step_no) > (cur.ord, cur.step_no) and public.promo_step_has_approver(s.step_no, n.emp_id) order by s.ord, s.step_no limit 1;
+    has_nx := found;
+    if not has_nx then update public.promo_nominations set status = 'ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+    else update public.promo_nominations set step = nxs.step_no, updated_at = now() where id = p_id; end if;
+  elsif p_action = 'reject' then
+    update public.promo_nominations set status = 'ไม่ผ่านการพิจารณา', step = 0, updated_at = now() where id = p_id;
+  else
+    update public.promo_nominations set status = 'ร่าง', step = 0, updated_at = now() where id = p_id;
+  end if;
+  perform public.promo_nom_log_add(p_id, n.step, cur.name, p_action, case when v_emp is not null and v_emp = n.emp_id then '[ผู้อนุมัติเป็นผู้ถูกเสนอเอง] ' else '' end || coalesce(p_note, ''));
+  if p_action = 'approve' then
+    for sk in select * from public.promo_flow_steps s where s.active and (s.ord, s.step_no) > (cur.ord, cur.step_no)
+                 and (not has_nx or (s.ord, s.step_no) < (nxs.ord, nxs.step_no)) order by s.ord, s.step_no loop
+      perform public.promo_nom_log_add(p_id, sk.step_no, sk.name, 'skip', 'ข้ามขั้น (ไม่มีผู้อนุมัติในขอบเขต)');
+    end loop;
+  end if;
+  return (select jsonb_build_object('status', status, 'step', step) from public.promo_nominations where id = p_id);
+end $$;
+revoke all on function public.promo_nom_decide(text, text, text) from public, anon;
+grant execute on function public.promo_nom_decide(text, text, text) to authenticated;
+
+select count(*) as flow_exclusions from public.promo_flow_excl;
+
+
+-- v357: ลายเซ็นผู้อนุมัติ — ผู้ใช้ลงลายเซ็นเอง (วาด/อัปโหลด) ที่เมนูผู้ใช้ พร้อมให้ความยินยอมใช้เฉพาะการเสนอปรับ/ลดตำแหน่ง
+-- ผู้อนุมัติกด "บันทึกลายเซ็น/อนุมัติ" ในแฟ้ม Portfolio เพื่อดึงลายเซ็นของรหัสตนเองมาใช้
+-- สิทธิ์: อ่าน/เพิ่ม/แก้/ลบได้เฉพาะลายเซ็นของตนเอง (รหัสเดียวกับ promo_emp_id) · Super Admin อ่านและลบได้ทุกคน (ไม่เพิ่ม/แก้แทนผู้อื่น)
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub78.sql) — รันซ้ำได้
+
+create table if not exists public.promo_signatures (
+  emp_id text primary key, data text not null, updated_by text, updated_at timestamptz not null default now()
+);
+alter table public.promo_signatures add column if not exists consent_at timestamptz;
+alter table public.promo_signatures add column if not exists consent_text text;
+alter table public.promo_signatures enable row level security;
+drop policy if exists promo_signatures_sel on public.promo_signatures;
+create policy promo_signatures_sel on public.promo_signatures for select to authenticated
+  using (public.is_super_admin() or emp_id = public.promo_emp_id());
+drop policy if exists promo_signatures_w on public.promo_signatures;
+drop policy if exists promo_signatures_ins on public.promo_signatures;
+create policy promo_signatures_ins on public.promo_signatures for insert to authenticated
+  with check (emp_id = public.promo_emp_id() and consent_at is not null);
+drop policy if exists promo_signatures_upd on public.promo_signatures;
+create policy promo_signatures_upd on public.promo_signatures for update to authenticated
+  using (emp_id = public.promo_emp_id()) with check (emp_id = public.promo_emp_id() and consent_at is not null);
+drop policy if exists promo_signatures_del on public.promo_signatures;
+create policy promo_signatures_del on public.promo_signatures for delete to authenticated
+  using (public.is_super_admin() or emp_id = public.promo_emp_id());
+revoke all on public.promo_signatures from anon;
+grant select, insert, update, delete on public.promo_signatures to authenticated;
+
+select count(*) as signatures from public.promo_signatures;
+-- ===== hub80 =====
+-- v367: เร่งความเร็ว — เพิ่ม index ให้ตารางที่ถูกค้น/ใช้ใน RLS บ่อย (ปลอดภัย: ไม่แก้ข้อมูล/สิทธิ์ · รันซ้ำได้)
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub79.sql)
+
+create index if not exists promo_employees_emp_idx   on public.promo_employees (emp_id);
+create index if not exists promo_employees_dept_idx  on public.promo_employees (dept_code);
+create index if not exists promo_employees_line_idx  on public.promo_employees (line_code);
+create index if not exists promo_employees_group_idx on public.promo_employees (group_code);
+create index if not exists promo_flow_approvers_emp_idx  on public.promo_flow_approvers (emp_id);
+create index if not exists promo_flow_approvers_step_idx on public.promo_flow_approvers (step_no, scope_key);
+create index if not exists promo_nominations_emp_idx    on public.promo_nominations (emp_id, status);
+create index if not exists promo_nom_log_nom_idx        on public.promo_nom_log (nom_id);
+create index if not exists module_access_mod_emp_idx    on public.module_access (module, emp_id);
+
+analyze public.promo_employees;
+analyze public.promo_flow_approvers;
+analyze public.promo_nominations;
+analyze public.promo_nom_log;
+
+select 'ok' as indexes;
+
+
+-- ===== hub81 =====
+-- v373: ธรรมาภิบาลข้อมูล — บันทึกการใช้งาน (Audit log) · ความยินยอม/ประกาศความเป็นส่วนตัว
+-- · Audit log: บันทึกการส่งออกข้อมูล และการเปลี่ยนสิทธิ์/ผู้อนุมัติ (ทริกเกอร์ฝั่งฐานข้อมูล — บันทึกได้แม้แก้ผ่าน SQL/แอป) · แก้ไข/ลบไม่ได้ · อ่านได้เฉพาะ Super Admin
+-- · ความยินยอม: เก็บว่าใครรับทราบประกาศความเป็นส่วนตัวฉบับไหน เมื่อไร
+-- รันใน Supabase > SQL Editor หนึ่งครั้ง (หลัง supabase_update_hub80.sql) — รันซ้ำได้
+
+-- ===== 1) Audit log =====
+create table if not exists public.promo_audit (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  actor text, actor_email text,
+  action text not null, target text, detail jsonb not null default '{}'::jsonb
+);
+create index if not exists promo_audit_at_idx on public.promo_audit (at desc);
+create index if not exists promo_audit_action_idx on public.promo_audit (action, at desc);
+alter table public.promo_audit enable row level security;
+drop policy if exists promo_audit_sel on public.promo_audit;
+create policy promo_audit_sel on public.promo_audit for select to authenticated using (public.is_super_admin());
+-- ไม่มีนโยบาย insert/update/delete: เขียนได้เฉพาะผ่านฟังก์ชันด้านล่าง/ทริกเกอร์ · แก้ไขหรือลบย้อนหลังไม่ได้
+revoke all on public.promo_audit from anon, authenticated;
+grant select on public.promo_audit to authenticated;
+revoke all on sequence public.promo_audit_id_seq from anon, authenticated;
+
+create or replace function public.promo_audit_add(p_action text, p_target text default null, p_detail jsonb default '{}'::jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return; end if;
+  insert into public.promo_audit (actor, actor_email, action, target, detail)
+  values (public.promo_emp_id(), nullif(auth.jwt() ->> 'email', ''), left(coalesce(p_action, ''), 60), left(p_target, 200), coalesce(p_detail, '{}'::jsonb));
+end $$;
+revoke all on function public.promo_audit_add(text, text, jsonb) from public, anon;
+grant execute on function public.promo_audit_add(text, text, jsonb) to authenticated;
+
+-- ทริกเกอร์: การเปลี่ยนสิทธิ์ (module_access) และผู้อนุมัติ (promo_flow_approvers)
+create or replace function public.promo_audit_trg() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; act text;
+begin
+  if tg_op = 'DELETE' then r := to_jsonb(old); else r := to_jsonb(new); end if;
+  if tg_table_name = 'module_access' then
+    if coalesce(r ->> 'module', '') <> 'promo' then if tg_op = 'DELETE' then return old; end if; return new; end if;
+    act := case tg_op when 'INSERT' then 'perm_grant' when 'UPDATE' then 'perm_change' else 'perm_revoke' end;
+    insert into public.promo_audit (actor, actor_email, action, target, detail)
+    values (public.promo_emp_id(), nullif(auth.jwt() ->> 'email', ''), act, r ->> 'emp_id',
+            jsonb_build_object('perm', r ->> 'perm', 'scope', r -> 'scope'));
+  else
+    act := case tg_op when 'INSERT' then 'approver_add' when 'UPDATE' then 'approver_change' else 'approver_remove' end;
+    insert into public.promo_audit (actor, actor_email, action, target, detail)
+    values (public.promo_emp_id(), nullif(auth.jwt() ->> 'email', ''), act, r ->> 'emp_id',
+            jsonb_build_object('step_no', r ->> 'step_no', 'scope_key', r ->> 'scope_key'));
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+revoke all on function public.promo_audit_trg() from public, anon, authenticated;
+
+drop trigger if exists promo_audit_module_access on public.module_access;
+create trigger promo_audit_module_access after insert or update or delete on public.module_access
+  for each row execute function public.promo_audit_trg();
+drop trigger if exists promo_audit_flow_approvers on public.promo_flow_approvers;
+create trigger promo_audit_flow_approvers after insert or update or delete on public.promo_flow_approvers
+  for each row execute function public.promo_audit_trg();
+
+-- ===== 2) ความยินยอม / รับทราบประกาศความเป็นส่วนตัว =====
+create table if not exists public.promo_privacy_consent (
+  emp_id text not null, version text not null, accepted_at timestamptz not null default now(),
+  primary key (emp_id, version)
+);
+alter table public.promo_privacy_consent enable row level security;
+drop policy if exists promo_privacy_consent_sel on public.promo_privacy_consent;
+create policy promo_privacy_consent_sel on public.promo_privacy_consent for select to authenticated
+  using (public.is_super_admin() or emp_id = public.promo_emp_id());
+revoke all on public.promo_privacy_consent from anon, authenticated;
+grant select on public.promo_privacy_consent to authenticated;
+
+create or replace function public.promo_consent_ok(p_version text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.promo_privacy_consent c where c.emp_id = public.promo_emp_id() and c.version = p_version)
+$$;
+revoke all on function public.promo_consent_ok(text) from public, anon;
+grant execute on function public.promo_consent_ok(text) to authenticated;
+
+create or replace function public.promo_consent_add(p_version text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v text := public.promo_emp_id();
+begin
+  if v is null then raise exception 'NO_MEMBER'; end if;
+  insert into public.promo_privacy_consent (emp_id, version) values (v, left(p_version, 40)) on conflict do nothing;
+  perform public.promo_audit_add('privacy_accept', v, jsonb_build_object('version', p_version));
+end $$;
+revoke all on function public.promo_consent_add(text) from public, anon;
+grant execute on function public.promo_consent_add(text) to authenticated;
+
+select (select count(*) from public.promo_audit) as audit_rows, (select count(*) from public.promo_privacy_consent) as consents;
+
