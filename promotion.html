@@ -403,7 +403,7 @@ function idpDetailsHtml(rows){const A=idpAnalyze(rows);return A.gs.filter(g=>g.n
 async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
-  db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();
+  db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await Promise.all([loadFlow(),loadLogs(),loadComp(),loadTrain(),loadJd(),loadIdp(),loadPf()]);   /* โหลดขนานกัน (เดิมรอทีละตาราง) */
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
 }
 /* ===== หมดเวลาการใช้งาน 5 นาที: ไม่มีการใช้งานเกิน 5 นาที → กลับหน้าเข้าสู่ระบบ ต้องล็อกอินใหม่ (เตือนก่อน 30 วินาที) ===== */
@@ -1115,7 +1115,15 @@ function nomFlowHtml(n,e){
 const nomSince=n=>{const lg=(db.log||[]).filter(x=>x.nom_id===n.id);return lg.length?lg[lg.length-1].at:(n.at||'')};
 async function refreshInbox(){
   if(!READY||!sb)return;
-  try{const r=await sb.from('promo_nominations').select('*').range(0,9999);if(r.error)return;
+  try{
+    /* ลดโหลดฐานข้อมูล: เช็กแบบเบาก่อน (เฉพาะ id/สถานะ/ขั้น ไม่ดึง data+log ทั้งก้อน) — ดึงเต็มเมื่อมีการเปลี่ยนแปลง หรือทุก ๆ 5 รอบ */
+    window.__inbTick=(window.__inbTick||0)+1;
+    if(window.__inbTick%5!==0){
+      const q=await sb.from('promo_nominations').select('id,status,step').order('id').range(0,9999);
+      if(q.error)return;
+      const k=a=>JSON.stringify(a.map(n=>[n.id,n.status,n.step||0]).sort((x,y)=>String(x[0]).localeCompare(String(y[0]))));
+      if(k(q.data||[])===k(db.noms)){updateInbox(false);return}}
+    const r=await sb.from('promo_nominations').select('*').range(0,9999);if(r.error)return;
     const before=new Set(myPending().map(n=>n.id)),oldKey=JSON.stringify(db.noms.map(n=>[n.id,n.status,n.step]));
     db.noms=(r.data||[]).map(x=>({...x.data,id:x.id,empId:x.emp_id,status:x.status,step:x.step||0}));await loadLogs();await autoSkipStuck();
     const changed=oldKey!==JSON.stringify(db.noms.map(n=>[n.id,n.status,n.step]));
@@ -1155,7 +1163,7 @@ function openInbox(){
 function initInbox(){
   const bell=$('#bell');if(bell)bell.onclick=ev=>{ev.preventDefault();openInbox()};
   updateInbox(true);
-  if(!window.__inboxTimer){window.__inboxTimer=setInterval(()=>{if(!document.hidden)refreshInbox()},45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshInbox()})}}
+  if(!window.__inboxTimer){window.__inboxTimer=setInterval(()=>{if(!document.hidden)refreshInbox()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshInbox()})}}
 function rNoms(){
   const el=$('#v-noms'),f=V.nom;
   if(!db.emps.length){el.innerHTML=needData();return}
@@ -1354,7 +1362,7 @@ async function flowDeleteRow(x,reload){
     draw();
     $$('#v-flow [data-rmrow]').forEach(a=>a.onclick=ev=>{ev.preventDefault();drafts.delete(a.dataset.rmrow);rFlow()})}
   if(!sup)return;
-  const reload=async()=>{await loadFlow();await loadLogs();await loadComp();await loadTrain();await loadJd();await loadIdp();await loadPf();rFlow()},fail=er=>alert('บันทึกไม่สำเร็จ: '+errTxt(er)+(/scope_key/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub54.sql)':/ord/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub55.sql)':''));
+  const reload=async()=>{await loadFlow();rFlow()},fail=er=>alert('บันทึกไม่สำเร็จ: '+errTxt(er)+(/scope_key/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub54.sql)':/ord/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub55.sql)':''));
   $$('#v-flow [data-re]').forEach(b=>b.onclick=()=>flowEditUnit(rows.find(r=>r.key===b.dataset.re)));
   $$('#v-flow [data-rd]').forEach(b=>b.onclick=()=>flowDeleteRow(rows.find(r=>r.key===b.dataset.rd),reload));
   $('#fAddRole').onclick=async()=>{const nm=prompt('ชื่อขั้นอนุมัติใหม่ (เช่น Committee)');if(!nm||!nm.trim())return;const nx=(steps.length?Math.max(...steps.map(s=>s.step_no)):0)+1,mo=(steps.length?Math.max(...steps.map(s=>s.ord||s.step_no)):0)+1;const r=await sb.from('promo_flow_steps').insert({step_no:nx,name:nm.trim(),active:true,ord:mo});if(r.error)return fail(r.error);reload()};
@@ -1508,9 +1516,12 @@ function memScope(id){
   const r=MEM.rows.find(x=>x.id===id),ac=MEM.access.get(id)||{scope:{type:'all'}},nodes=unitNodes(),NB='\u00A0\u00A0\u00A0';
   const curKey=ac.scope&&ac.scope.type==='unit'?'unit:'+(ac.scope.keys||[])[0]:ac.scope&&ac.scope.type==='section'?'section:'+(ac.scope.keys||[])[0]:'all';
   modal(`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="margin:0;font-size:19px">ขอบเขตข้อมูลพนักงาน</h2><div class="hint">${esc(r.id)} ${esc(r.name)} — เห็น/จัดการได้เฉพาะพนักงานในหน่วยงานที่เลือก</div></div><button class="btn sm" onclick="closeModal()">✕</button></div>
-    <div style="margin-top:12px"><label>หน่วยงาน (ตัวเลขคือจำนวนพนักงานสังกัด)</label><select id="msU"><option value="__all">ทั้งบริษัท (${db.emps.length} คน)</option>${nodes.map(x=>`<option value="${esc(x.v)}" ${x.key===curKey?'selected':''}>${NB.repeat(x.indent)}${x.icon} ${esc(x.label)} — ${x.n} คน</option>`).join('')}</select></div>
+    <div style="margin-top:12px"><label>หน่วยงาน (ตัวเลขคือจำนวนพนักงานสังกัด)</label><select id="msU"><option value="__none" ${MEM.access.get(id)?'':'selected'}>⛔ ไม่มีสิทธิ์ (ถอดสิทธิ์ Promotion ที่ตั้งเอง)</option><option value="__all" ${MEM.access.get(id)&&curKey==='all'?'selected':''}>ทั้งบริษัท (${db.emps.length} คน)</option>${nodes.map(x=>`<option value="${esc(x.v)}" ${x.key===curKey?'selected':''}>${NB.repeat(x.indent)}${x.icon} ${esc(x.label)} — ${x.n} คน</option>`).join('')}</select></div>
     <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="msSave">บันทึก</button></div>`);
   $('#msSave').onclick=async()=>{const v=$('#msU').value,x=nodes.find(n=>n.v===v);let scope={type:'all'};
+    if(v==='__none'){if(!MEM.access.get(id)){closeModal();return}
+      if(!confirm(`ถอดสิทธิ์ Promotion ที่ตั้งเองของ ${r.name}?\n\nเขาจะเข้าดูหรือจัดการข้อมูลไม่ได้ตามสิทธิ์นี้ (ถ้าเป็นผู้อนุมัติใน Flow ยังเห็นตามแถวของตน — ต้องลบที่หน้า Flow)`))return;
+      const d=await sb.from('module_access').delete().eq('module','promo').eq('emp_id',id);if(d.error)return alert('บันทึกไม่สำเร็จ: '+errTxt(d.error));MEM.access.delete(id);closeModal();rMem();return}
     if(v!=='__all'&&x)scope=x.sec?{type:'section',keys:[x.sec.d+'|'+x.sec.n]}:{type:'unit',keys:[...orgUnder(x.v)],labels:[x.label]};
     const row={module:'promo',emp_id:id,perm:ac.perm||'view',scope,granted_by:'Super Admin',granted_at:new Date().toISOString()};
     const u=await sb.from('module_access').upsert(row);if(u.error)return alert('บันทึกไม่สำเร็จ: '+errTxt(u.error));MEM.access.set(id,row);closeModal();rMem()}}
