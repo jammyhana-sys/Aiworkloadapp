@@ -1867,7 +1867,7 @@ function rPf(){
   $$('#v-pf [data-rmf]').forEach(a=>a.onclick=async ev=>{ev.preventDefault();const [i,j]=a.dataset.rmf.split('|').map(Number),f=PF.data.docs[i].files[j];if(!confirm('ลบไฟล์ '+f.name+' ?'))return;
     const r=await sb.storage.from('promo-docs').remove([f.path]);if(r.error)return alert('ลบไม่สำเร็จ: '+errTxt(r.error));PF.data.docs[i].files.splice(j,1);pfTouch('6');await pfSave();rPf()});
   $('#pfX').onclick=()=>pfExport(n,e).catch(er=>alert('ส่งออกไม่สำเร็จ: '+errTxt(er)));
-  const pdf=async b=>{const c=pfCompleteness(PF.data,n,e);if(!c.done)return alert('ข้อมูลยังไม่ครบ — ยังสร้าง PDF ไม่ได้:\n- '+c.miss.join('\n- '));
+  const pdf=async b=>{const c=pfCompleteness(PF.data,n,e);if(!c.done)return alert('ข้อมูลยังไม่ครบ — ยังสร้าง Portfolio ไม่ได้:\n- '+c.miss.join('\n- '));
     const t=b.textContent;b.disabled=true;b.textContent='กำลังสร้าง PDF…';try{await pfGenPdf(n,e,PF.data)}catch(er){alert('สร้าง PDF ไม่สำเร็จ: '+errTxt(er))}b.textContent=t;b.disabled=false};
   /* ไฟล์แนบของผลงาน */
   const upAch=async(i,files)=>{if(!files.length)return;const st=$('#pfState');st.textContent='กำลังอัปโหลด…';
@@ -1982,10 +1982,10 @@ function pfGenLocked(n){
   const cur=st.find(s=>s.step_no===n.step);return !!cur&&stepSort(cur,hr)>0}
 /* แถบเตือนถาวรใต้หัวแฟ้ม: ทำไปแล้วกี่ % / ยังไม่ได้ทำอะไร / ยังขาดอะไร */
 function pfTodoStyle(P){return P.todo.length?'margin-top:10px;padding:10px 14px;border-radius:12px;background:#fff7e6;border:1px solid #f5c26b;color:#8a5200;font-size:14px;line-height:1.7':'margin-top:10px;padding:10px 14px;border-radius:12px;background:#eafaf1;border:1px solid #9fdcb8;color:var(--ok);font-size:14px'}
-function pfTodoHtml(P){return P.todo.length?`<b>⚠ ยังสร้าง PDF ไม่ได้ — ${P.pct>0?'ทำไปแล้ว '+P.pct+'%':'ยังไม่ได้ทำอะไร (0%)'}</b><br>ยังขาด: ${P.todo.map(([s,t])=>`<a href="#" data-goto="${s}" style="color:var(--pri);font-weight:600">${esc(t)}</a>`).join(' · ')}`:'✓ ข้อมูลครบแล้ว — กด Gen Portfolio (PDF) ได้เลย'}
+function pfTodoHtml(P){return P.todo.length?`<b>⚠ ยังสร้าง Portfolio ไม่ได้ — ${P.pct>0?'ทำไปแล้ว '+P.pct+'%':'ยังไม่ได้ทำอะไร (0%)'}</b><br>ยังขาด: ${P.todo.map(([s,t])=>`<a href="#" data-goto="${s}" style="color:var(--pri);font-weight:600">${esc(t)}</a>`).join(' · ')}`:'✓ ข้อมูลครบแล้ว — กด Gen Portfolio (PDF) ได้เลย'}
 /* ข้อความแจ้งเตือนบนปุ่ม Gen Portfolio: ทำไปแล้วกี่ % และยังขาดอะไร */
 function pfGenTip(n,e,d){const c=pfCompleteness(d,n,e);if(c.done)return '';let pct='';try{pct=pfProgress(d,n,e).pct}catch(_){}
-  return `ยังสร้าง PDF ไม่ได้ — ${pct===''?'':'ทำไปแล้ว '+pct+'%'+(+pct===0?' (ยังไม่ได้ทำอะไร)':'')}\nยังขาด:\n- ${c.miss.join('\n- ')}`}
+  return `ยังสร้าง Portfolio ไม่ได้ — ${pct===''?'':'ทำไปแล้ว '+pct+'%'+(+pct===0?' (ยังไม่ได้ทำอะไร)':'')}\nยังขาด:\n- ${c.miss.join('\n- ')}`}
 const PF_LOCK_MSG='HR Agent อนุมัติรายการนี้แล้ว — ไม่สามารถ Gen Portfolio (PDF) ได้อีก';
 async function pfGenPdf(n,e,d,opt){
   if(pfGenLocked(n))throw new Error(PF_LOCK_MSG);
