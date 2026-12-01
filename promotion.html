@@ -922,7 +922,7 @@ function openNom(id,editId){
   const PFL=JSON.parse(JSON.stringify((ed&&db.pf[ed.id])||{}));
   const nmBy0=ed?ed.by:(((empOf(FLOW.me)||{}).name)||''),nmDate0=ed?ed.date:new Date().toISOString().slice(0,10);
   const nStub=()=>({id:ed?ed.id:'',empId:e.id,fromLevel:e.level,fromPos:e.pos,toLevel:+$('#nmLv').value,toPos:$('#nmPos').value,why:ed?ed.why:'',by:nmBy0,date:nmDate0,status:ed?ed.status:'ร่าง',special:!x.pass,exc:$('#nmExc')?$('#nmExc').value.trim():((ed&&ed.exc)||'')});
-  const updNmPf=()=>{const c=pfCompleteness(PFL,nStub(),e);$('#nmPfReady').innerHTML=pfReadyHtml(c);$('#nmPfProg').textContent=`${c.items.filter(x=>x[1]).length}/${c.items.length} หัวข้อครบ`;$('#nmPfGen').disabled=!c.done;$('#nmPfGen').style.opacity=c.done?1:.5};
+  const updNmPf=()=>{const c=pfCompleteness(PFL,nStub(),e);$('#nmPfReady').innerHTML=pfReadyHtml(c);$('#nmPfProg').textContent=`${c.items.filter(x=>x[1]).length}/${c.items.length} หัวข้อครบ`;const lk=pfGenLocked(nStub());$('#nmPfGen').disabled=!c.done||lk;$('#nmPfGen').style.opacity=c.done&&!lk?1:.5;$('#nmPfDraft').disabled=lk;if(lk){$('#nmPfGen').title=$('#nmPfDraft').title=PF_LOCK_MSG}};
   const renderNmPf=()=>{
     $('#nmPfBox').innerHTML=`<div class="card" style="box-shadow:none;border:1px solid var(--line);margin:0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><b>📋 Checklist เอกสารหลักฐานประกอบ Promotion Portfolio</b><span class="tag pri" id="nmPfProg"></span></div>
       <div class="hint" style="margin:4px 0 8px">ตามไฟล์ DEMCO Promotion Portfolio Template — เลือกสถานะเอกสารแต่ละรายการ (แนบไฟล์และกรอกแบบฟอร์ม/Competency ได้ในแฟ้มเต็ม)</div>
@@ -930,7 +930,7 @@ function openNom(id,editId){
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn" id="nmPfOpen">📁 เปิดแฟ้มเต็ม (แบบฟอร์ม · Competency · แนบไฟล์)</button><button type="button" class="btn pri" id="nmPfGen">🖨 Gen Portfolio (PDF)</button><button type="button" class="btn sm" id="nmPfDraft" title="สร้าง PDF ทั้งที่ข้อมูลยังไม่ครบ (มีตราฉบับร่าง)">สร้างฉบับร่าง</button></div></div>`;
     $$('#nmPfBox [data-nd]').forEach(s=>s.onchange=()=>{const i=+s.dataset.nd;PFL.docs=PFL.docs||[];PFL.docs[i]=Object.assign({},PFL.docs[i],{status:s.value});updNmPf()});
     $$('#nmPfBox [data-nn]').forEach(s=>s.oninput=()=>{const i=+s.dataset.nn;PFL.docs=PFL.docs||[];PFL.docs[i]=Object.assign({},PFL.docs[i],{note:s.value})});
-    const gen=async(btn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='กำลังสร้าง PDF…';try{await pfGenPdf(nStub(),e,PFL)}catch(er){alert('สร้าง PDF ไม่สำเร็จ: '+errTxt(er))}btn.textContent=t;updNmPf();btn.disabled=btn.id==='nmPfGen'?!pfCompleteness(PFL,nStub(),e).done:false};
+    const gen=async(btn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='กำลังสร้าง PDF…';try{await pfGenPdf(nStub(),e,PFL)}catch(er){alert('สร้าง PDF ไม่สำเร็จ: '+errTxt(er))}btn.textContent=t;updNmPf();btn.disabled=pfGenLocked(nStub())||(btn.id==='nmPfGen'?!pfCompleteness(PFL,nStub(),e).done:false)};
     $('#nmPfGen').onclick=()=>gen($('#nmPfGen'));$('#nmPfDraft').onclick=()=>gen($('#nmPfDraft'));
     $('#nmPfOpen').onclick=async()=>{if(!ed)return alert('บันทึกการเสนอชื่อก่อน แล้วระบบจะเปิดแฟ้มเต็มให้ (หรือกด บันทึก แล้วระบบเปิดแฟ้มให้อัตโนมัติ)');
       if(CAN.nom){const r=await sb.from('promo_portfolio').upsert({nom_id:ed.id,data:PFL,updated_at:new Date().toISOString(),updated_by:FLOW.me||''});if(r.error)return alert('บันทึกแฟ้มไม่สำเร็จ: '+errTxt(r.error))}
@@ -1902,6 +1902,7 @@ function rPf(){
     try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve','');alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
     catch(er){b.disabled=false;alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}};
   $('#pfPdf').onclick=()=>pdf($('#pfPdf'));if($('#pfPdf2'))$('#pfPdf2').onclick=()=>pdf($('#pfPdf2'));
+  if(pfGenLocked(n))['#pfPdf','#pfPdf2'].forEach(s=>{const b=$(s);if(b){b.disabled=true;b.style.opacity=.5;b.title=PF_LOCK_MSG}});
 }
 async function pfExport(n,e){
   if(!(await loadExcelJS()))throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
@@ -1973,7 +1974,14 @@ function pfHtml(n,e,d,draft){
   ${(()=>{const T=nomTiming(n);if(!T)return '';return sec('สรุปการพิจารณา (Approval Summary)',tbl(['ขั้น','ผู้พิจารณา','วันเวลา','ใช้เวลา'],[`<tr>${td('ส่งขออนุมัติ')}${td('')}${td(fmtAt(T.submitAt))}${td('-')}</tr>`,...T.steps.map(s=>`<tr>${td(s.name||('ขั้น '+s.step_no))}${td(s.by)}${td(fmtAt(s.at))}${td(durFmt(s.dur))}</tr>`)])+`<div class="mut" style="margin-top:3px">ระยะเวลารวมในการพิจารณา: ${T.ongoing?'ผ่านมาแล้ว ':''}${durFmt(T.total)}${T.ongoing?' (ยังอยู่ระหว่างพิจารณา ณ เวลาที่สร้างเอกสาร)':T.finished?' (ผ่านการพิจารณาครบทุกขั้น)':''}</div>`)})()}
   ${sec('หมายเหตุ',`<div class="mut">ข้อมูลพนักงานเป็นข้อมูลภายใน ควรจำกัดสิทธิ์การเข้าถึงและจัดเก็บอย่างเหมาะสม</div>`)}
   </div>`}
+/* Gen Portfolio (PDF) กดได้จนกว่า HR Agent จะอนุมัติ — หลังจากนั้นล็อก (รายการที่ผ่านการพิจารณาแล้วก็ล็อก) */
+function pfGenLocked(n){
+  if(!n)return false;if(n.status==='ผ่านการพิจารณา')return true;
+  const st=(db.steps||[]).slice().sort(stepSort),hr=st.find(s=>/hr/i.test(s.name||''));if(!hr||n.status!=='เสนอแล้ว'||!n.step)return false;
+  const cur=st.find(s=>s.step_no===n.step);return !!cur&&stepSort(cur,hr)>0}
+const PF_LOCK_MSG='HR Agent อนุมัติรายการนี้แล้ว — ไม่สามารถ Gen Portfolio (PDF) ได้อีก';
 async function pfGenPdf(n,e,d,opt){
+  if(pfGenLocked(n))throw new Error(PF_LOCK_MSG);
   opt=opt||{};if(!(await loadHtml2Pdf()))throw new Error('โหลดไลบรารี PDF ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
   const comp=pfCompleteness(d,n,e),wrap=document.createElement('div'),el=document.createElement('div');wrap.style.cssText='position:fixed;left:-12000px;top:0;width:746px;pointer-events:none';el.style.cssText='width:746px;background:#fff';el.innerHTML=pfHtml(n,e,d,!comp.done);wrap.appendChild(el);document.body.appendChild(wrap);
   const name=`Promotion_Portfolio_${n.empId}_${new Date().toISOString().slice(0,10)}.pdf`;
