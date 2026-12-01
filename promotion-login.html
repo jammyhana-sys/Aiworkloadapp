@@ -131,5 +131,19 @@ $('#fSet').onsubmit=async ev=>{ev.preventDefault();msg('');const emp=$('#empId')
   if(session&&!TIMEOUT){const {data:id}=await sb.rpc('promo_emp_id');if(id){goNext();return}}}catch(e){}
   show('fEmail');if(TIMEOUT)msg('หมดเวลาการใช้งาน — ไม่มีการใช้งานเกิน 5 นาที กรุณาเข้าสู่ระบบอีกครั้ง','info')})();
 </script>
+<script>
+/* ปุ่มรูปดวงตา แสดง/ซ่อนรหัสผ่าน (ทุกช่อง type=password) */
+(function(){
+  var st=document.createElement('style');
+  st.textContent='.pw-wrap{position:relative;display:block}.pw-wrap input{padding-right:46px!important;width:100%;box-sizing:border-box}.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;cursor:pointer;font-size:18px;line-height:1;padding:8px;border-radius:8px;opacity:.7}.pw-eye:hover,.pw-eye:focus{opacity:1;background:rgba(99,102,241,.12);outline:0}';
+  document.head.appendChild(st);
+  document.querySelectorAll('input[type=password]').forEach(function(inp){
+    var w=document.createElement('span');w.className='pw-wrap';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+    var b=document.createElement('button');b.type='button';b.className='pw-eye';b.tabIndex=-1;b.title='แสดงรหัสผ่าน';b.setAttribute('aria-label','แสดงรหัสผ่าน');b.textContent='👁';
+    b.onclick=function(){var show=inp.type==='password';inp.type=show?'text':'password';b.textContent=show?'🙈':'👁';b.title=show?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน';b.setAttribute('aria-label',b.title);inp.focus()};
+    w.appendChild(b);
+  });
+})();
+</script>
 </body>
 </html>
