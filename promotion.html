@@ -1132,7 +1132,13 @@ async function nomRpc(id,action,note){
       if(!(mine&&mine.done))throw new Error('ขั้นนี้ต้องประเมินคะแนน Competency & Potential ชุดของคุณก่อนอนุมัติ — เปิดแฟ้ม Portfolio ขั้น "3. ผลประเมิน & Competency" ตรวจ/ปรับคะแนน แล้วกด "✓ ยืนยันชุดคะแนนของฉัน"')}}
   if(action==='submit'){const dd=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{};if(!/^data:image\//.test(pfGet(dd,'form.nomSig')||''))throw new Error('ยังไม่ได้ลงลายเซ็น — เปิดแฟ้ม Portfolio ของรายการนี้ แล้วกด "✓ อนุมัติ (ดึงลายเซ็นจากระบบ)" ก่อนจึงจะส่งขออนุมัติได้')}
   const r=action==='submit'?await sb.rpc('promo_nom_submit',{p_id:id}):await sb.rpc('promo_nom_decide',{p_id:id,p_action:action,p_note:note||''});
-  if(r.error)throw r.error;const n=db.noms.find(x=>x.id===id);if(n&&r.data){n.status=r.data.status;n.step=r.data.step}await loadLogs();updateInbox(false);
+  if(r.error)throw r.error;const n=db.noms.find(x=>x.id===id);if(n&&r.data){n.status=r.data.status;n.step=r.data.step}
+  /* ผู้เสนอเป็นคนเดียวกับผู้อนุมัติขั้นแรก (เช่น ผจก.ฝ่าย): การส่งขออนุมัติ = อนุมัติขั้นที่ 1 ในตัว ไปขั้นถัดไปทันที ไม่ต้องกดอนุมัติซ้ำ */
+  if(action==='submit'&&n&&n.status==='เสนอแล้ว'&&FLOW.me){const emp0=empOf(n.empId);
+    if(emp0&&(db.approvers||[]).some(a=>a.step_no===n.step&&a.emp_id===FLOW.me&&scopeMatchE(a.scope,emp0))){
+      const r2=await sb.rpc('promo_nom_decide',{p_id:id,p_action:'approve',p_note:'ผู้เสนอเป็นผู้อนุมัติขั้นที่ 1 — อนุมัติพร้อมการเสนอ'});
+      if(!r2.error&&r2.data){n.status=r2.data.status;n.step=r2.data.step}}}
+  await loadLogs();updateInbox(false);
 }
 const ACT_TH={skip:'ข้ามขั้น (ไม่มีผู้อนุมัติ)',reopen:'เปิดรายการอีกครั้ง',submit:'ส่งขออนุมัติ',approve:'อนุมัติ',reject:'ไม่อนุมัติ',return:'ส่งกลับแก้ไข'};
 async function openNomLog(id){
