@@ -2062,6 +2062,10 @@ function pfNomSigDraw(n,e,hide){const bs=['#pfNomSig','#pfNomSig2'].map(s=>$(s))
   const msg=h=>bs.forEach(b=>b.innerHTML=h?`<div class="hint" style="margin-top:8px">✍ ${h}</div>`:'');
   if(!pfCompleteness(d,n,e).done){msg(draft&&!hide?'กรอกข้อมูลให้ครบ 100% แล้วจะมีช่องลงลายเซ็น — ต้องกดอนุมัติดึงลายเซ็นก่อนจึงจะส่งขออนุมัติได้':'');return}
   if(hide||(!draft&&!pfSignStep(n))){msg(hide?'ช่องลายเซ็นจะขึ้นสำหรับผู้เสนอชื่อ (ตอนรายการเป็นร่าง) และผู้อนุมัติของรายการที่อยู่ที่ขั้นของตน':'ขั้นนี้ '+esc(stepName(n)||'')+' ไม่ต้องลงลายเซ็น');return}
+  /* ผู้อนุมัติ: ลงลายเซ็นที่ขั้นตอน 5 "ความเห็นและอนุมัติ" เท่านั้น (หลังตรวจทุกขั้นตอน) — ขั้นอื่นแสดงเพียงข้อความแนะนำ */
+  if(!draft){const h0=$('#pfNomSig');if(h0)h0.innerHTML='';
+    if(PF.step!=='5'){const b2=$('#pfNomSig2');if(b2)b2.innerHTML='<div class="hint" style="margin-top:8px">✍ ผู้อนุมัติลงลายเซ็นที่ขั้นตอน "5. ความเห็นและอนุมัติ" หลังตรวจทุกขั้นตอนแล้ว</div>';return}
+    bs.splice(0,bs.length,...[$('#pfNomSig2')].filter(Boolean))}
   const A=(d.readyA||{})['u'+(FLOW.me||'sup')]||{},s=draft?pfGet(d,'form.nomSig'):A.sig,ok=/^data:image\//.test(s||''),who=draft?(pfGet(d,'form.nomSigName')||''):(A.name||'');
   const html=`<div style="margin-top:10px;padding:12px 14px;border:1px solid ${ok?'#9fdcb8':'#f5c26b'};border-radius:12px;background:${ok?'#f6fffa':'#fff9ec'}"><b>✍ ${draft?'ลงนามผู้เสนอชื่อ':'ลงนามผู้อนุมัติ'}</b> <span class="hint">ข้อมูลครบ 100% แล้ว — กดอนุมัติเพื่อดึงลายเซ็นของรหัส ${esc(FLOW.me||'-')} จากระบบ${draft?' · <b>ต้องลงนามก่อนจึงจะส่งขออนุมัติได้</b>':''}</span>
     <div style="min-height:70px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0">${ok?`<img src="${s}" style="height:64px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px"><span class="hint">${esc(who)}</span>`:'<span class="hint">ยังไม่ได้ลงนาม</span>'}</div>
