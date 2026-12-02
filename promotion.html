@@ -1566,6 +1566,11 @@ async function rMem(){
   $$('#v-mem [data-pw]').forEach(b=>b.onclick=()=>memPassword(b.dataset.pw));
   $$('#v-mem [data-vf]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.vf),on=b.dataset.on==='1';const x=await sb.rpc('promo_admin_verify',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_verified=on;audit(on?'member_verify':'member_unverify',r.id,{});rMem()});
   $$('#v-mem [data-sp]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.sp),on=b.dataset.on==='1';if(on&&!confirm('ระงับสิทธิ์ใช้ Promotion ของ '+r.name+'? (เข้าใช้งานไม่ได้ทันที เก็บสิทธิ์ที่ตั้งไว้ และเปิดสิทธิ์คืนได้)'))return;const x=await sb.rpc('promo_admin_suspend',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_suspended=on;audit(on?'member_suspend':'member_unsuspend',r.id,{});rMem()});
+  /* รีเซ็ตบัญชี: ลบบัญชีล็อกอิน (ตัดการผูก + ลบใน Auth) ให้สมัครใหม่ที่หน้า login — คงสิทธิ์ Promotion และผู้อนุมัติใน Flow */
+  $$('#v-mem [data-ra]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ra,r=MEM.rows.find(x=>x.id===id);if(!r)return;
+    if(!confirm(`รีเซ็ตบัญชีของ ${id} ${r.name} (${r.email||'-'}) ?\n\n• ลบบัญชีล็อกอิน — รหัสผ่านเดิมใช้ไม่ได้ทันที และให้สมัคร/ตั้งรหัสผ่านใหม่ที่หน้า login\n• สิทธิ์ Promotion และแถวผู้อนุมัติใน Flow ยังอยู่ครบ\n• บัญชีนี้ใช้ร่วมกับระบบหลัก Dynamic Work Sync — ต้องตั้งรหัสผ่านใหม่ทั้งสองระบบ\n• ยกเลิกไม่ได้`))return;
+    const x=await sb.rpc('promo_admin_reset_account',{p_emp:id});if(x.error)return alert('รีเซ็ตไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin_reset_account/.test(x.error.message||'')?' (ยังไม่ได้รัน supabase_update_hub82.sql)':''));
+    r.user_id=null;r.promo_verified=false;r.promo_suspended=false;audit('member_reset_account',id,{});rMem()});
   /* ลบสมาชิก: ลบแถวพนักงาน + สิทธิ์ Promotion + แถวผู้อนุมัติใน Flow · ไม่ลบถ้ามีรายการเสนอปรับ/ลดของคนนี้ (ให้ใช้ระงับแทน) · ต้องพิมพ์รหัสยืนยัน */
   $$('#v-mem [data-dl]').forEach(b=>b.onclick=async()=>{const id=b.dataset.dl,r=MEM.rows.find(x=>x.id===id);if(!r)return;
     if(r.role==='super_admin'||id===FLOW.me)return alert('ลบ Super Admin หรือบัญชีของตัวเองไม่ได้');
@@ -1592,7 +1597,8 @@ async function rMem(){
       MEM.rows=null;closeModal();rMem()}};
 }
 function memBtns(r,st){const id=esc(r.id),b=(a,tx,cls,extra)=>`<button class="btn sm ${cls||''}" ${a} ${extra||''}>${tx}</button> `;
-  const del=(r.role==='super_admin'||r.id===FLOW.me)?'':b(`data-dl="${id}"`,'🗑 ลบ','bad','title="ลบสมาชิกออกจากรายชื่อ"');
+  const prot=r.role==='super_admin'||r.id===FLOW.me,rs=(!prot&&r.user_id)?b(`data-ra="${id}"`,'♻ รีเซ็ตบัญชี','','title="ลบบัญชีล็อกอินให้สมัครเข้ามาใหม่ — สิทธิ์และ Flow ยังอยู่"'):'';
+  const del=prot?'':rs+b(`data-dl="${id}"`,'🗑 ลบ','bad','title="ลบสมาชิกออกจากรายชื่อ"');
   if(!r.email)return '<span class="hint">ไม่มีอีเมล</span> '+del;
   if(st==='ระงับ')return b(`data-sp="${id}" data-on="0"`,'✔ เปิดสิทธิ์','ok')+b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส')+del;
   if(st==='ยังไม่ได้ตั้งรหัสผ่าน')return b(`data-pw="${id}"`,'🔑 ตั้งรหัสผ่าน','pri')+del;
