@@ -1566,6 +1566,18 @@ async function rMem(){
   $$('#v-mem [data-pw]').forEach(b=>b.onclick=()=>memPassword(b.dataset.pw));
   $$('#v-mem [data-vf]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.vf),on=b.dataset.on==='1';const x=await sb.rpc('promo_admin_verify',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_verified=on;audit(on?'member_verify':'member_unverify',r.id,{});rMem()});
   $$('#v-mem [data-sp]').forEach(b=>b.onclick=async()=>{const r=MEM.rows.find(x=>x.id===b.dataset.sp),on=b.dataset.on==='1';if(on&&!confirm('ระงับสิทธิ์ใช้ Promotion ของ '+r.name+'? (เข้าใช้งานไม่ได้ทันที เก็บสิทธิ์ที่ตั้งไว้ และเปิดสิทธิ์คืนได้)'))return;const x=await sb.rpc('promo_admin_suspend',{p_emp:r.id,p_on:on});if(x.error)return alert('ทำรายการไม่สำเร็จ: '+errTxt(x.error)+(/promo_admin/.test(x.error.message)?' (ยังไม่ได้รัน supabase_update_hub59.sql)':''));r.promo_suspended=on;audit(on?'member_suspend':'member_unsuspend',r.id,{});rMem()});
+  /* ลบสมาชิก: ลบแถวพนักงาน + สิทธิ์ Promotion + แถวผู้อนุมัติใน Flow · ไม่ลบถ้ามีรายการเสนอปรับ/ลดของคนนี้ (ให้ใช้ระงับแทน) · ต้องพิมพ์รหัสยืนยัน */
+  $$('#v-mem [data-dl]').forEach(b=>b.onclick=async()=>{const id=b.dataset.dl,r=MEM.rows.find(x=>x.id===id);if(!r)return;
+    if(r.role==='super_admin'||id===FLOW.me)return alert('ลบ Super Admin หรือบัญชีของตัวเองไม่ได้');
+    const nn=(db.noms||[]).filter(x=>x.empId===id).length,ap=flowAp(id).length;
+    if(nn)return alert(`ลบ ${r.name} ไม่ได้ — มีรายการเสนอปรับ/ลดตำแหน่งของคนนี้ ${nn} รายการ (ประวัติการอนุมัติต้องเก็บไว้)\n\nถ้าไม่ต้องการให้เข้าใช้งาน ให้กด "⛔ ระงับ" แทน`);
+    const t=prompt(`ลบสมาชิก ${id} ${r.name} ?\n\n• ลบออกจากรายชื่อพนักงาน (กระทบระบบหลัก Dynamic Work Sync ด้วย เพราะใช้รายชื่อเดียวกัน)\n• ลบสิทธิ์ Promotion${ap?` และแถวผู้อนุมัติใน Flow ${ap} แถว`:''}\n• ลบแล้วกู้คืนไม่ได้ (บัญชีล็อกอินของ Supabase Auth ไม่ถูกลบ)\n\nพิมพ์รหัส ${id} เพื่อยืนยัน`);
+    if(t===null)return;if(t.trim()!==id)return alert('รหัสไม่ตรง — ยกเลิกการลบ');
+    try{let x=await sb.from('promo_flow_approvers').delete().eq('emp_id',id);if(x.error)throw x.error;
+      x=await sb.from('module_access').delete().eq('module','promo').eq('emp_id',id);if(x.error)throw x.error;
+      x=await sb.from('employees').delete().eq('id',id).select('id');if(x.error)throw x.error;if(!x.data||!x.data.length)throw new Error('ไม่มีสิทธิ์ลบแถวพนักงาน (ฐานข้อมูลไม่อนุญาต หรือไม่พบแถว) — ใช้ "⛔ ระงับ" แทน');
+      audit('member_delete',id,{name:r.name});MEM.rows=MEM.rows.filter(y=>y.id!==id);MEM.access.delete(id);db.emps=(db.emps||[]).filter(y=>y.id!==id);if(db.approvers)db.approvers=db.approvers.filter(y=>y.emp_id!==id);rMem()}
+    catch(er){alert('ลบไม่สำเร็จ: '+errTxt(er));rMem()}});
   $('#mAudit').onclick=openAudit;
   $('#mAdd').onclick=()=>{modal(`<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0;font-size:19px">เพิ่มสมาชิก</h2><button class="btn sm" onclick="closeModal()">✕</button></div>
     <div class="row" style="margin-top:12px"><div><label>รหัสพนักงาน</label><input id="nId"></div><div style="flex:2"><label>ชื่อ-สกุล</label><input id="nName"></div></div>
@@ -1580,11 +1592,12 @@ async function rMem(){
       MEM.rows=null;closeModal();rMem()}};
 }
 function memBtns(r,st){const id=esc(r.id),b=(a,tx,cls,extra)=>`<button class="btn sm ${cls||''}" ${a} ${extra||''}>${tx}</button> `;
-  if(!r.email)return '<span class="hint">ไม่มีอีเมล</span>';
-  if(st==='ระงับ')return b(`data-sp="${id}" data-on="0"`,'✔ เปิดสิทธิ์','ok')+b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส');
-  if(st==='ยังไม่ได้ตั้งรหัสผ่าน')return b(`data-pw="${id}"`,'🔑 ตั้งรหัสผ่าน','pri');
-  if(st==='รอยืนยัน')return b(`data-vf="${id}" data-on="1"`,'✓ ยืนยัน','ok')+b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส')+b(`data-sp="${id}" data-on="1"`,'⛔ ระงับ','bad');
-  return b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส')+b(`data-sp="${id}" data-on="1"`,'⛔ ระงับ','bad')}
+  const del=(r.role==='super_admin'||r.id===FLOW.me)?'':b(`data-dl="${id}"`,'🗑 ลบ','bad','title="ลบสมาชิกออกจากรายชื่อ"');
+  if(!r.email)return '<span class="hint">ไม่มีอีเมล</span> '+del;
+  if(st==='ระงับ')return b(`data-sp="${id}" data-on="0"`,'✔ เปิดสิทธิ์','ok')+b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส')+del;
+  if(st==='ยังไม่ได้ตั้งรหัสผ่าน')return b(`data-pw="${id}"`,'🔑 ตั้งรหัสผ่าน','pri')+del;
+  if(st==='รอยืนยัน')return b(`data-vf="${id}" data-on="1"`,'✓ ยืนยัน','ok')+b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส')+b(`data-sp="${id}" data-on="1"`,'⛔ ระงับ','bad')+del;
+  return b(`data-pw="${id}"`,'🔑 รีเซ็ตรหัส')+b(`data-sp="${id}" data-on="1"`,'⛔ ระงับ','bad')+del}
 const genPw=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ',a='abcdefghijkmnpqrstuvwxyz',d='23456789',all=A+a+d,rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;let s=A[rnd(A.length)]+a[rnd(a.length)]+d[rnd(d.length)]+d[rnd(d.length)];while(s.length<10)s+=all[rnd(all.length)];return s.split('').sort(()=>rnd(3)-1).join('')};
 function memPassword(id){
   const r=MEM.rows.find(x=>x.id===id),has=!!r.user_id;
