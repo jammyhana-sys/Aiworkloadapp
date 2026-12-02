@@ -2126,7 +2126,9 @@ function pfHtml(n,e,d,draft){
   const evRows=(evr.length?evr:pfEvalDefaults(e).map(r=>[r.year,r.kpi,r.comp,r.note])).map(r=>`<tr>${r.map(td).join('')}</tr>`);
   const ach=[0,1,2,3,4].map(i=>({i,proj:g(`form.ach.${i}.proj`),role:g(`form.ach.${i}.role`),result:g(`form.ach.${i}.result`),evid:g(`form.ach.${i}.evid`),files:(pfGet(d,`form.ach.${i}.files`)||[]).map(f=>f.name)})).filter(a=>a.proj||a.result||a.role);
   const readyL=(PF_READY.find(x=>x[0]===g('form.readyOpt'))||['',''])[1],mgrL=(PF_MGR.find(x=>x[0]===g('form.mgrOpt'))||['',''])[1];
-  const initials=((e.first||e.name||'').replace(/^(นาย|นางสาว|นาง|น\.ส\.|Mr\.?|Ms\.?|Mrs\.?)\s*/,'').trim()||'?').slice(0,1);
+  /* อักษรในวงกลม = ตัวแรกของ "ชื่อ" (ไม่นับคำนำหน้า/สระนำ เ แ โ ใ ไ) + ตัวแรกของ "นามสกุล" เช่น จิระศักดิ์ ไกรหมื่นไวย → จก */
+  const initials=(()=>{const nm=stripTitle(e.name||'').split(/\s+/).filter(Boolean),f=stripTitle(e.first||'')||nm[0]||'',l=String(e.last||'').trim()||nm[1]||'',c1=s=>{s=String(s).replace(/^[\s(]+/,'').replace(/^[เแโใไ]+(?=[ก-ฮ])/,'');return Array.from(s)[0]||''};
+    return (c1(f)+c1(l))||'?'})();
   const aveGrade=n.snap&&n.snap.avg!=null?fmt1(n.snap.avg):'';
   /* เส้นทางอาชีพ: วันเริ่มงาน → คำสั่งปรับตำแหน่ง → ปัจจุบัน → ตำแหน่งที่เสนอ */
   const jr=[];if(e.start)jr.push({y:thDate(e.start),t:'เริ่มงาน',s:(e.hist&&e.hist[0]&&e.hist[0].from)||''});
@@ -2152,7 +2154,7 @@ function pfHtml(n,e,d,draft){
    .pdf .sec{margin:0 0 10px;page-break-inside:avoid}.pdf table{width:100%;border-collapse:collapse;table-layout:fixed}.pdf th,.pdf td{border:1px solid #b6bbd6;padding:4px 6px;vertical-align:top;text-align:left;word-break:break-word}
    .pdf th{white-space:normal;position:static;cursor:default;background:#fff}.pdf table.auto{table-layout:auto}.pdf table.auto th{width:auto!important;white-space:nowrap}.pdf .pgr th{background:#f1f3ff;font-weight:700}.pdf .pkv th{background:#f6f7fd;font-weight:600}.pdf .pb{page-break-before:always;height:0}.pdf .mut{color:#6b7090;font-size:10.5px}
    .pdf .wm{text-align:center;color:#d9455f;font-weight:700;border:2px dashed #d9455f;padding:4px;margin-bottom:8px}.pdf .box{border:1px solid #b6bbd6;padding:6px 8px;min-height:30px;white-space:pre-wrap}
-   .pdf .hd{display:flex;gap:16px;align-items:stretch;margin-bottom:10px;page-break-inside:avoid}.pdf .av{width:104px;height:104px;border-radius:50%;background:linear-gradient(135deg,#14264d,#3b5bdb);color:#fff;font-size:46px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 104px;align-self:center}
+   .pdf .hd{display:flex;gap:16px;align-items:stretch;margin-bottom:10px;page-break-inside:avoid}.pdf .av{width:104px;height:104px;border-radius:50%;background:linear-gradient(135deg,#14264d,#3b5bdb);color:#fff;font-size:38px;font-weight:700;letter-spacing:1px;display:flex;align-items:center;justify-content:center;flex:0 0 104px;align-self:center}
    .pdf .nm{flex:1;min-width:0}.pdf .nm .co{font-size:10px;letter-spacing:1px;color:#6b7090}.pdf .nm h1{margin:2px 0 2px;font-size:25px;line-height:1.15;color:#14264d;text-align:left}.pdf .nm .gt{color:#c8921a;font-weight:700;font-size:14px}.pdf .nm .sb{font-size:11.5px;color:#14264d;margin-top:3px}
    .pdf .mt{width:215px;border-left:2px solid #c8921a;padding-left:12px;font-size:10.5px;line-height:1.6;align-self:center}.pdf .mt b{color:#14264d}
    .pdf .ex{background:#14264d;color:#fff;border-radius:12px;padding:11px 15px;margin-bottom:10px;page-break-inside:avoid}.pdf .ex .et{color:#e0a82e;font-weight:700;font-size:13px;letter-spacing:.5px;margin-bottom:3px}.pdf .ex .eb{font-size:11px;line-height:1.55;white-space:pre-wrap}.pdf .ex .ch{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}.pdf .ex .ch span{background:rgba(255,255,255,.14);border-radius:999px;padding:2px 10px;font-size:10.5px}.pdf .ex .ch b{color:#f3c04a}
@@ -2166,6 +2168,9 @@ function pfHtml(n,e,d,draft){
    .pdf .ft{background:#fff8e8;border:1px solid #e8c36a;border-radius:12px;padding:9px 13px;margin-top:10px;page-break-inside:avoid}.pdf .ft .fh{font-weight:800;color:#14264d;font-size:12px;margin-bottom:3px}.pdf .ft div{font-size:10.5px;line-height:1.5}
    .pdf .gr{display:inline-block;background:#e9ecff;border-radius:6px;padding:1px 8px;margin:1px 3px 1px 0;font-weight:700}
    .pdf .rk{border:1px solid #d6dbf0;border-radius:12px;padding:9px 13px;margin-bottom:10px;page-break-inside:avoid}
+   /* ตัวอักษรในตารางเล็กลง + ตัดคำได้ทุกตำแหน่ง ไม่ให้ข้อความไทยยาวล้นทับช่องข้างเคียง */
+   .pdf table.pgr th,.pdf table.pgr td{font-size:10px;line-height:1.4;padding:3px 5px;overflow:hidden;overflow-wrap:anywhere;word-break:break-all;white-space:pre-line}
+   .pdf table.pgr th:first-child{width:19%}
   </style>
   ${draft?'<div class="wm">ฉบับร่าง — ข้อมูลยังไม่ครบถ้วน</div>':''}
   <div class="hd"><div class="av">${esc(initials)}</div>
