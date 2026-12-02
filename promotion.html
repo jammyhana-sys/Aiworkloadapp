@@ -1124,6 +1124,9 @@ const stepName=n=>{const s=(db.steps||[]).find(x=>x.step_no===n.step);return s?s
 function canAct(n){if(n.status!=='เสนอแล้ว'||!n.step)return false;if(FLOW.sup)return true;const e=empOf(n.empId);return !!e&&FLOW.mine.some(r=>r.step_no===n.step&&scopeMatchE(r.scope,e))}
 const myPending=()=>db.noms.filter(canAct);
 async function nomRpc(id,action,note){
+  /* ต้องกรอกแฟ้ม Portfolio ครบ 100% ก่อนส่งขออนุมัติ และก่อนอนุมัติทุกขั้น (ส่งกลับ/ไม่อนุมัติทำได้เสมอ) */
+  if(action==='submit'||action==='approve'){const nn=db.noms.find(x=>x.id===id),dd0=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{},cp=pfCompleteness(dd0,nn,nn?empOf(nn.empId):null);
+    if(!cp.done)throw new Error('แฟ้ม Portfolio ยังไม่ครบ 100% จึง'+(action==='submit'?'ส่งขออนุมัติ':'อนุมัติ')+'ไม่ได้ — ยังขาด: '+cp.miss.join(' · '))}
   if(action==='submit'){const dd=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{};if(!/^data:image\//.test(pfGet(dd,'form.nomSig')||''))throw new Error('ยังไม่ได้ลงลายเซ็น — เปิดแฟ้ม Portfolio ของรายการนี้ แล้วกด "✓ อนุมัติ (ดึงลายเซ็นจากระบบ)" ก่อนจึงจะส่งขออนุมัติได้')}
   const r=action==='submit'?await sb.rpc('promo_nom_submit',{p_id:id}):await sb.rpc('promo_nom_decide',{p_id:id,p_action:action,p_note:note||''});
   if(r.error)throw r.error;const n=db.noms.find(x=>x.id===id);if(n&&r.data){n.status=r.data.status;n.step=r.data.step}await loadLogs();updateInbox(false);
