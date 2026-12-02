@@ -2113,8 +2113,12 @@ function pfNomSigDraw(n,e,hide){const bs=['#pfNomSig','#pfNomSig2'].map(s=>$(s))
   const rd=!!g('form.readyOpt');if(!rd)miss.push('ความพร้อมสำหรับตำแหน่งใหม่ (เลือกผล)');
   return{items:[['ข้อมูลข้อเสนอ',basic],['ผลงาน',ach>0],['Competency',sc===PF_COMP.length],['ความพร้อม',rd]],miss,done:!miss.length,docs:0,scores:sc}}
 const pfReadyHtml=c=>`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${c.items.map(([t,ok])=>`<span class="tag ${ok?'ok':'warn'}">${ok?'✓':'○'} ${t}</span>`).join('')}</div>${c.done?'<div class="hint" style="margin-top:6px;color:var(--ok)">ข้อมูลครบแล้ว — สร้าง Portfolio (PDF) ได้</div>':`<div class="hint" style="margin-top:6px">ยังไม่ครบ: ${esc(c.miss.join(' · '))}</div>`}`;
+/* แทรก zero-width space ระหว่างคำไทย เพื่อให้ตัวสร้าง PDF ตัดบรรทัดตรงขอบคำ (ไม่ตัดกลางสระ/วรรณยุกต์) และไม่ล้นช่อง */
+function thBreak(v){let s=String(v==null?'':v);if(!/[฀-๿]/.test(s))return s;
+  try{if(typeof Intl!=='undefined'&&Intl.Segmenter){return Array.from(new Intl.Segmenter('th',{granularity:'word'}).segment(s)).map(x=>x.segment).join('​')}}catch(_){}
+  return s.replace(/([ก-ฮ])(?=[ก-ฮเ-ไ])/g,'$1​')}
 function pfHtml(n,e,d,draft){
-  const g=(p,def)=>{const v=pfGet(d,p);return v==null||v===''?(def==null?'':def):v},td=(v)=>`<td>${esc(v)}</td>`,dt=v=>v?thDate(v):'',sigImg=v=>/^data:image\/png;base64,/.test(v||'')?`<img src="${v}" style="height:40px;display:block">`:'';
+  const g=(p,def)=>{const v=pfGet(d,p);return v==null||v===''?(def==null?'':def):v},td=(v)=>`<td>${esc(thBreak(v))}</td>`,dt=v=>v?thDate(v):'',sigImg=v=>/^data:image\/png;base64,/.test(v||'')?`<img src="${v}" style="height:40px;display:block">`:'';
   const box=(opts,sel)=>opts.map(([k,l])=>(sel===k?'☑ ':'☐ ')+l).join('&nbsp;&nbsp;&nbsp;');
   const sec=(t,b)=>`<div class="sec"><h3>${t}</h3>${b}</div>`;
   const tbl=(h,rows)=>`<table class="pgr"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
@@ -2149,7 +2153,7 @@ function pfHtml(n,e,d,draft){
   const T=nomTiming(n);
   return `<div class="pdf">
   <style>
-   .pdf{font-family:"Noto Sans Thai","Sarabun","Tahoma","Leelawadee UI",sans-serif;font-size:11.5px;color:#1f2340;line-height:1.45;width:730px}
+   .pdf{font-family:"Sarabun UPC","SarabunPSK","TH Sarabun New","THSarabunNew","Sarabun","Noto Sans Thai","Tahoma","Leelawadee UI",sans-serif;font-size:11.5px;color:#1f2340;line-height:1.45;width:730px}
    .pdf *{box-sizing:border-box}.pdf h3{margin:0 0 6px;font-size:13px;background:#e9ecff;padding:5px 8px;border-left:4px solid #14264d}
    .pdf .sec{margin:0 0 10px;page-break-inside:avoid}.pdf table{width:100%;border-collapse:collapse;table-layout:fixed}.pdf th,.pdf td{border:1px solid #b6bbd6;padding:4px 6px;vertical-align:top;text-align:left;word-break:break-word}
    .pdf th{white-space:normal;position:static;cursor:default;background:#fff}.pdf table.auto{table-layout:auto}.pdf table.auto th{width:auto!important;white-space:nowrap}.pdf .pgr th{background:#f1f3ff;font-weight:700}.pdf .pkv th{background:#f6f7fd;font-weight:600}.pdf .pb{page-break-before:always;height:0}.pdf .mut{color:#6b7090;font-size:10.5px}
@@ -2169,7 +2173,7 @@ function pfHtml(n,e,d,draft){
    .pdf .gr{display:inline-block;background:#e9ecff;border-radius:6px;padding:1px 8px;margin:1px 3px 1px 0;font-weight:700}
    .pdf .rk{border:1px solid #d6dbf0;border-radius:12px;padding:9px 13px;margin-bottom:10px;page-break-inside:avoid}
    /* ตัวอักษรในตารางเล็กลง + ตัดคำได้ทุกตำแหน่ง ไม่ให้ข้อความไทยยาวล้นทับช่องข้างเคียง */
-   .pdf table.pgr th,.pdf table.pgr td{font-size:10px;line-height:1.4;padding:3px 5px;overflow:hidden;overflow-wrap:anywhere;word-break:break-all;white-space:pre-line}
+   .pdf table.pgr th,.pdf table.pgr td{font-size:10px;line-height:1.4;padding:3px 5px;overflow:hidden;overflow-wrap:break-word;word-break:normal;white-space:pre-line}
    .pdf table.pgr th:first-child{width:19%}
   </style>
   ${draft?'<div class="wm">ฉบับร่าง — ข้อมูลยังไม่ครบถ้วน</div>':''}
