@@ -414,7 +414,7 @@ function audit(action,target,detail){try{const p=sb.rpc('promo_audit_add',{p_act
 const expOK=()=>!MASK.on&&!!(FLOW.sup||(CAN.manage&&CAN.all));
 /* ===== โหมดปกปิดข้อมูล (สำหรับ Demo) — Super Admin เท่านั้น: บังชื่อ/นามสกุล/ตำแหน่ง/รหัส เป็น XXXXXX ที่หน้าจอ (ข้อมูลในฐานข้อมูลไม่เปลี่ยน) ===== */
 const MASK={on:false,re:null,obs:null,raf:0};
-function maskBuild(){const s=new Set();(db.emps||[]).forEach(e=>{[e.name,e.first,e.last,e.pos,e.id].forEach(v=>{v=String(v==null?'':v).trim();if(v.length>=2)s.add(v)});if(e.first&&e.last)s.add((e.first+' '+e.last).trim())});
+function maskBuild(){const s=new Set();(db.emps||[]).forEach(e=>{[e.name,e.first,e.last,e.nick,e.pos,e.id].forEach(v=>{v=String(v==null?'':v).trim();if(v.length>=2)s.add(v)});if(e.first&&e.last)s.add((e.first+' '+e.last).trim())});
   const a=[...s].sort((x,y)=>y.length-x.length).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));MASK.re=a.length?new RegExp(a.join('|'),'g'):null}
 function maskApply(){if(!MASK.on||!MASK.re)return;if(MASK.obs)MASK.obs.disconnect();
   try{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentNode&&n.parentNode.nodeName;return /^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/.test(p)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}}),ns=[];
@@ -425,7 +425,7 @@ function maskApply(){if(!MASK.on||!MASK.re)return;if(MASK.obs)MASK.obs.disconnec
 function maskSet(on){if(on&&!FLOW.sup)return;MASK.on=!!on;try{sessionStorage.setItem('promoMask',on?'1':'')}catch(_){}
   let b=$('#maskBar');
   if(on){maskBuild();if(!MASK.obs)MASK.obs=new MutationObserver(()=>{cancelAnimationFrame(MASK.raf);MASK.raf=requestAnimationFrame(maskApply)});
-    if(!b){b=document.createElement('div');b.id='maskBar';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b45309;color:#fff;text-align:center;font-size:13px;padding:5px;font-weight:700';b.textContent='🙈 โหมดปกปิดข้อมูล (Demo) — ชื่อ/นามสกุล/ตำแหน่ง/รหัส แสดงเป็น XXXXXX · ปิดการส่งออกไฟล์';document.body.appendChild(b)}
+    if(!b){b=document.createElement('div');b.id='maskBar';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b45309;color:#fff;text-align:center;font-size:13px;padding:5px;font-weight:700';b.textContent='🙈 โหมดปกปิดข้อมูล (Demo) — ชื่อ/นามสกุล/ชื่อเล่น/ตำแหน่ง/รหัส แสดงเป็น XXXXXX · ปิดการส่งออกไฟล์';document.body.appendChild(b)}
     maskApply()}
   else{if(MASK.obs)MASK.obs.disconnect();if(b)b.remove();try{show(V.cur)}catch(_){}}
   const t=$('#maskTog');if(t)t.textContent=on?'👁 ปิดโหมดปกปิด':'🙈 โหมดปกปิด'}
