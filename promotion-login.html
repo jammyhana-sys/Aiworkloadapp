@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>เข้าสู่ระบบ Promotion</title>
+<link rel="manifest" href="manifest-promotion.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Promotion"><meta name="theme-color" content="#c0348f">
 <style>
 :root{--bg:#f3f4fb;--ink:#1f2340;--mut:#6b7090;--line:#e3e5f2;--pri:#4f6df5;--pri2:#7c5cf0;--ok:#10a37f;--bad:#d9455f}
 *{box-sizing:border-box}
@@ -66,6 +67,7 @@ input:focus{outline:2px solid #4f6df533;border-color:var(--pri)}
   <div class="msg" id="msg"></div>
 </div>
 <div class="foot">Dynamic Work Sync</div>
+<script>try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(function(){})}catch(e){}</script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
