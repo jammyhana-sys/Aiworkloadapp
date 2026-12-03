@@ -1539,7 +1539,7 @@ async function rMem(){
     <div class="row noprint"><div style="flex:2"><label>ค้นหา (รหัส / ชื่อ / อีเมล / ฝ่าย)</label><input id="mq" type="search" value="${esc(MEM.q)}"></div>
       <div><label>บัญชี</label><select id="macc"><option value="">ทั้งหมด</option>${['ใช้งานได้','รอยืนยัน','ยังไม่ได้ตั้งรหัสผ่าน','ระงับ'].map(s=>`<option ${MEM.acc===s?'selected':''}>${s}</option>`).join('')}</select></div>
       <div><label>สิทธิ์ Promotion</label><select id="mperm"><option value="">ทั้งหมด</option>${Object.entries(PERM_TH).map(([k,v])=>`<option value="${k}" ${MEM.perm===k?'selected':''}>${v}</option>`).join('')}</select></div>
-      <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div><div style="flex:0"><button class="btn" id="mAudit">📜 Audit log</button></div></div>
+      <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div><div style="flex:0"><button class="btn" id="mAudit">📜 Audit log</button></div>${(()=>{const have=new Set(MEM.rows.map(x=>x.id)),n=(db.emps||[]).filter(e=>e.id&&!have.has(e.id)).length;return n?`<div style="flex:0"><button class="btn pri" id="mSync" title="เพิ่มพนักงานที่นำเข้าแล้วแต่ยังไม่อยู่ในรายชื่อสมาชิก">⇄ ซิงก์ให้ครบ (+${n})</button></div>`:''})()}</div>
     <div class="hint" style="margin:10px 0">แสดง ${Math.min(list.length,150)} จาก ${list.length} คน${list.length>150?' (พิมพ์ค้นหาเพื่อกรอง)':''}</div>
     <div class="scroll"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>อีเมล</th><th>ฝ่าย</th><th>บัญชี</th><th>สิทธิ์ Promotion</th><th>ขอบเขตข้อมูล</th><th></th></tr></thead><tbody>
     ${list.slice(0,150).map(r=>{const a=accOf(r),ac=MEM.access.get(r.id),pm=ac?ac.perm:'none';
@@ -1585,6 +1585,14 @@ async function rMem(){
       audit('member_delete',id,{name:r.name});MEM.rows=MEM.rows.filter(y=>y.id!==id);MEM.access.delete(id);db.emps=(db.emps||[]).filter(y=>y.id!==id);if(db.approvers)db.approvers=db.approvers.filter(y=>y.emp_id!==id);rMem()}
     catch(er){alert('ลบไม่สำเร็จ: '+errTxt(er));rMem()}});
   $('#mAudit').onclick=openAudit;
+  /* ซิงก์สมาชิกให้ครบ: เพิ่มพนักงานที่นำเข้า (promo_employees) แต่ยังไม่อยู่ใน employees — ยังไม่มีอีเมล/สิทธิ์ (กำหนดทีหลังด้วย ✎ และตั้งรหัสผ่าน) */
+  if($('#mSync'))$('#mSync').onclick=async()=>{const have=new Set(MEM.rows.map(x=>x.id)),miss=(db.emps||[]).filter(e=>e.id&&!have.has(e.id));if(!miss.length)return;
+    if(!confirm(`เพิ่มพนักงานที่นำเข้าแล้วแต่ยังไม่เป็นสมาชิก ${miss.length} คน เข้ารายชื่อสมาชิก?\n\n• เพิ่มรหัส ชื่อ ฝ่าย เท่านั้น — ยังไม่มีอีเมลและไม่มีสิทธิ์ Promotion (ต้องใส่อีเมลที่ ✎ แล้วตั้งรหัสผ่านทีหลัง)\n• รายชื่อพนักงานใช้ร่วมกับระบบหลัก Dynamic Work Sync จึงเห็นคนเหล่านี้ที่ระบบหลักด้วย`))return;
+    const btn=$('#mSync');btn.disabled=true;let ok=0,fail='';
+    for(let i=0;i<miss.length;i+=100){const rows=miss.slice(i,i+100).map(e=>({id:String(e.id),name:e.name||String(e.id),dept:String(e.deptCode||e.dept||''),role:'user',active:true}));
+      const x=await sb.from('employees').upsert(rows,{onConflict:'id',ignoreDuplicates:true});if(x.error){fail=errTxt(x.error);break}ok+=rows.length;btn.textContent='กำลังเพิ่ม '+ok+'/'+miss.length}
+    audit('member_sync',String(ok),{total:miss.length});MEM.rows=null;await rMem();
+    alert(fail?`เพิ่มได้ ${ok} จาก ${miss.length} คน แล้วหยุด: ${fail}`:`เพิ่มสมาชิกแล้ว ${ok} คน — รวมเป็น ${MEM.rows?MEM.rows.length:'-'} คน\nใส่อีเมลของแต่ละคนที่ปุ่ม ✎ ก่อนตั้งรหัสผ่าน`)};
   $('#mAdd').onclick=()=>{modal(`<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0;font-size:19px">เพิ่มสมาชิก</h2><button class="btn sm" onclick="closeModal()">✕</button></div>
     <div class="row" style="margin-top:12px"><div><label>รหัสพนักงาน</label><input id="nId"></div><div style="flex:2"><label>ชื่อ-สกุล</label><input id="nName"></div></div>
     <div class="row" style="margin-top:8px"><div style="flex:2"><label>อีเมลบริษัท</label><input id="nEmail" type="email"></div><div><label>รหัสฝ่าย (ไม่บังคับ)</label><input id="nDept"></div></div>
