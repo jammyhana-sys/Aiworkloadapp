@@ -454,10 +454,23 @@ function privNoticeHtml(){
   <p style="margin:4px 0 8px">ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 ท่านมีสิทธิขอเข้าถึง ขอแก้ไขให้ถูกต้อง และสอบถามการประมวลผลข้อมูลของตน ติดต่อสายงานทรัพยากรบุคคล หรือเจ้าหน้าที่คุ้มครองข้อมูลส่วนบุคคล (DPO) ของบริษัท</p>
   <div class="hint" style="margin-top:6px">ประกาศฉบับ ${PRIV_VER} · ข้อความนี้เป็นร่างที่ต้องให้ DPO/ฝ่ายกฎหมายทบทวนก่อนใช้จริง</div></div>`}
 function openPriv(){modal(`<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0;font-size:19px">🔒 ประกาศความเป็นส่วนตัว</h2><button class="btn sm" onclick="closeModal()">✕</button></div><div style="margin-top:10px">${privNoticeHtml()}</div>`)}
+/* แจกรหัสกดเครื่องดื่ม เต่าบิน ให้สมาชิกใหม่ที่ได้รับอนุมัติ — แสดงก่อนหน้าต่างประกาศความเป็นส่วนตัว (ต้องรัน supabase_update_hub83.sql; ถ้ายังไม่ได้รัน/ไม่เข้าเงื่อนไข จะข้ามเงียบ ๆ) */
+async function taobinGate(){
+  let c=null;try{const r=await sb.rpc('promo_taobin_claim');if(r.error||!r.data||!r.data.is_new||!r.data.code)return;c=String(r.data.code)}catch(_){return}
+  await new Promise(res=>{
+    const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:14px';
+    ov.innerHTML=`<div class="card" style="max-width:440px;width:100%;background:#fff;text-align:center"><div style="font-size:46px;line-height:1">🐢🥤</div><h2 style="margin:8px 0 4px;font-size:19px">ยินดีต้อนรับสู่ระบบ Promotion</h2><div class="hint" style="margin-bottom:10px">บัญชีของคุณได้รับอนุมัติแล้ว — รับรหัสกดเครื่องดื่ม <b>เต่าบิน</b> ฟรี 1 รหัส</div>
+      <div id="tbCode" style="font-size:30px;font-weight:800;letter-spacing:3px;font-family:ui-monospace,Consolas,monospace;background:#f1f3ff;border:2px dashed #7c83d6;border-radius:12px;padding:12px 8px;user-select:all">${esc(c)}</div>
+      <div class="hint" style="margin:8px 0 12px">โปรดจดหรือคัดลอกรหัสไว้ — รหัสนี้แสดงครั้งเดียว และใช้ได้ครั้งเดียว</div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="tbCp">คัดลอกรหัส</button><button class="btn pri" id="tbNx">ถัดไป — ประกาศความเป็นส่วนตัว</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#tbCp').onclick=async e=>{try{await navigator.clipboard.writeText(c);e.target.textContent='คัดลอกแล้ว ✓'}catch(_){const r=document.createRange();r.selectNodeContents(ov.querySelector('#tbCode'));const s=getSelection();s.removeAllRanges();s.addRange(r);e.target.textContent='เลือกรหัสแล้ว กด Ctrl+C'}};
+    ov.querySelector('#tbNx').onclick=()=>{ov.remove();res()}})}
 /* ด่านรับทราบประกาศความเป็นส่วนตัว ก่อนเข้าใช้งานครั้งแรก (และเมื่อเปลี่ยนฉบับ) — ถ้ายังไม่ได้รัน hub81 จะข้ามด่าน ไม่ล็อกผู้ใช้ */
 async function privGate(){
   let ok=true;try{const r=await sb.rpc('promo_consent_ok',{p_version:PRIV_VER});if(r.error)return;ok=!!r.data}catch(_){return}
   if(ok)return;
+  await taobinGate();
   await new Promise(res=>{
     const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:14px';
     ov.innerHTML=`<div class="card" style="max-width:640px;width:100%;max-height:92vh;overflow:auto;background:#fff"><h2 style="margin:0 0 8px;font-size:19px">🔒 ประกาศความเป็นส่วนตัว — โปรดอ่านก่อนใช้งาน</h2>${privNoticeHtml()}
