@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คู่มือการใช้งานระบบ Promotion</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--fg:#1f2a44;--mut:#5b6784;--line:#e3e8f3;
+--c1:#4f46e5;--c1s:#eef0ff;--c2:#0ea5e9;--c2s:#e6f6fe;--c3:#10b981;--c3s:#e4f8f0;--c4:#f59e0b;--c4s:#fff4dc;--c5:#ef4444;--c5s:#fde8e8}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 "Noto Sans Thai",system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:0 16px 60px}
+header{background:linear-gradient(135deg,#4f46e5,#0ea5e9);color:#fff;padding:36px 16px 56px}
+header .in{max-width:900px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:30px}
+header p{margin:0;opacity:.92}
+nav{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+nav .in{max-width:900px;margin:0 auto;padding:8px 16px;display:flex;gap:6px}
+nav a{padding:6px 12px;border-radius:999px;background:var(--c1s);color:var(--c1);text-decoration:none;font-size:14px;font-weight:500}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 22px 8px;margin-top:22px}
+section h2{margin:0 0 4px;font-size:22px}
+section .sub{color:var(--mut);margin:0 0 16px}
+.step{display:flex;gap:14px;margin:0 0 18px}
+.no{flex:none;width:36px;height:36px;border-radius:50%;background:var(--c1);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.step .b{min-width:0;flex:1}
+.step h3{margin:0;font-size:17px}
+.step p{margin:2px 0 0}
+.tip,.warn,.ok,.info{border-radius:12px;padding:10px 14px;margin:10px 0 16px;font-size:15px}
+.tip{background:var(--c4s);border-left:5px solid var(--c4)}
+.warn{background:var(--c5s);border-left:5px solid var(--c5)}
+.ok{background:var(--c3s);border-left:5px solid var(--c3)}
+.info{background:var(--c2s);border-left:5px solid var(--c2)}
+.btn{display:inline-block;padding:1px 10px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.btn.p{background:var(--c1);color:#fff;border-color:var(--c1)}
+.btn.g{background:var(--c3);color:#fff;border-color:var(--c3)}
+.btn.r{background:var(--c5);color:#fff;border-color:var(--c5)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:6px 0 18px}
+.fb{flex:1 1 130px;min-width:0;border-radius:14px;padding:12px;text-align:center;font-size:14px;font-weight:500}
+.fb b{display:block;font-size:15px;margin-bottom:2px}
+.ar{align-self:center;color:var(--mut);font-size:20px}
+.f1{background:var(--c1s)}.f2{background:var(--c2s)}.f3{background:var(--c4s)}.f4{background:var(--c3s)}
+.scroll{overflow-x:auto;margin:6px 0 16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--c1s)}
+.tag{display:inline-block;border-radius:999px;padding:0 10px;font-size:13px;font-weight:600}
+.t-d{background:#eceff6;color:#555}.t-s{background:var(--c4s);color:#92610a}.t-ok{background:var(--c3s);color:#047857}.t-x{background:var(--c5s);color:#b91c1c}
+footer{text-align:center;color:var(--mut);font-size:13px;margin-top:30px}
+@media print{nav{display:none}section{break-inside:avoid;border-radius:0}header{background:#4f46e5!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>🚀 คู่มือการใช้งานระบบ Promotion</h1>
+<p>เสนอชื่อปรับตำแหน่ง · ทีละขั้นตอน ตามการไหลของ Flow อนุมัติ</p>
+</div></header>
+<nav><div class="in">
+<a href="#s0">ภาพรวม</a><a href="#s1">1 เข้าระบบ</a><a href="#s2">2 ลายเซ็น</a><a href="#s3">3 เสนอชื่อ</a><a href="#s4">4 กรอกแฟ้ม</a><a href="#s5">5 ส่งขออนุมัติ</a><a href="#s6">6 ผู้อนุมัติ</a><a href="#s7">7 สถานะ</a><a href="#s8">ปัญหาที่พบบ่อย</a>
+</div></nav>
+<div class="wrap">
+
+<section id="s0">
+<h2>ภาพรวม: เรื่องนี้ไปทางไหนบ้าง</h2>
+<p class="sub">ผู้เสนอชื่อกรอกแฟ้มให้ครบ แล้วส่งให้ผู้อนุมัติพิจารณาทีละขั้น จนถึงขั้นสุดท้าย</p>
+<div class="flow">
+<div class="fb f1"><b>เริ่มต้น: ผู้เสนอชื่อ</b>เสนอชื่อ + กรอกแฟ้ม Portfolio ให้ครบ 100%</div><div class="ar">➜</div>
+<div class="fb f2"><b>① ผจก.ฝ่าย</b>เห็นตามขอบเขต · ✍ ลงลายเซ็น</div><div class="ar">➜</div>
+<div class="fb f2"><b>② ผจก.สายงาน</b>เห็นตามขอบเขต · ✍ ลงลายเซ็น</div><div class="ar">➜</div>
+<div class="fb f3"><b>③ HR Agent</b>ตรวจคุณสมบัติ · ไม่ต้องลงลายเซ็น<br>🔒 อนุมัติแล้ว = ล็อก PDF</div><div class="ar">➜</div>
+<div class="fb f2"><b>④ Asst. / C-Level</b>ตามที่มอบ · ✍ ลงลายเซ็น</div><div class="ar">➜</div>
+<div class="fb f3"><b>⑤ Committee</b>ทั้งบริษัท · ไม่ต้องลงลายเซ็น</div><div class="ar">➜</div>
+<div class="fb f4"><b>⑥ CEO</b>อนุมัติขั้นสุดท้าย · ✍ ลงลายเซ็น<br>ผล: ผ่าน / ไม่ผ่าน</div>
+</div>
+<div class="info"><b>อ่านแผนภาพ:</b> ขั้น ✍ คือขั้นที่มีช่องลายเซ็น (ทุกขั้นยกเว้น HR Agent และ Committee รวมขั้น CEO) · หลัง HR Agent อนุมัติ ปุ่มสร้าง Portfolio (PDF) จะล็อก (ยกเว้น Super Admin) · <b>ส่งกลับ</b> หรือ <b>ไม่อนุมัติ</b> ต้องระบุเหตุผลเสมอ และ <b>ส่งกลับ</b> จะทำให้รายการกลับเป็นสถานะ "ร่าง" ให้ผู้เสนอแก้ไข ชื่อและจำนวนขั้นตั้งได้ที่เมนู 🔁 Flow อนุมัติ (ผู้ดูแลระบบ)</div>
+<p><b>รอบการเสนอชื่อตามหลักเกณฑ์:</b> เสนอได้วันที่ 1 ธ.ค. และ 1 มิ.ย. · ประกาศผลวันที่ 1 ม.ค. และ 1 ก.ค. ของทุกปี</p>
+<div class="tip"><b>ใครทำอะไรได้</b> ขึ้นกับสิทธิ์ที่ได้รับ บางเมนู (Flow อนุมัติ, สมาชิก & สิทธิ์, นำเข้า / ตั้งค่า) จะแสดงเฉพาะผู้ดูแลระบบ ถ้าไม่เห็นปุ่มที่คู่มือพูดถึง แปลว่าบัญชีของคุณยังไม่มีสิทธิ์นั้น</div>
+</section>
+
+<section id="s1">
+<h2>1) เข้าสู่ระบบ</h2>
+<p class="sub">ทำครั้งแรกครั้งเดียว ครั้งต่อไปเข้าได้เลย</p>
+<div class="step"><div class="no">1</div><div class="b"><h3>เปิดลิงก์ระบบ แล้วสมัคร / ล็อกอิน</h3><p>ใช้อีเมลบริษัท (@demco.co.th) กรอกรหัสพนักงานให้ถูกต้อง</p></div></div>
+<div class="step"><div class="no">2</div><div class="b"><h3>รอการอนุมัติบัญชี (เฉพาะสมัครใหม่)</h3><p>เมื่อผู้ดูแลอนุมัติแล้วจึงเข้าใช้งานได้</p>
+<div class="ok">ผู้ที่สมัครใหม่และได้รับอนุมัติ จะเห็นหน้าต่าง <b>รหัสเครื่องดื่มเต่าบิน</b> ก่อน กดปุ่ม "คัดลอก" เก็บรหัสไว้ แล้วกด "ถัดไป"</div></div></div>
+<div class="step"><div class="no">3</div><div class="b"><h3>อ่านและรับทราบประกาศความเป็นส่วนตัว</h3><p>อ่านให้จบ แล้วกดรับทราบ จึงจะเข้าหน้าหลักได้ ดูประกาศซ้ำได้ที่ปุ่ม <span class="btn">🔒 ความเป็นส่วนตัว</span> มุมขวาบน</p></div></div>
+<div class="warn"><b>ถ้าเข้าไม่ได้:</b> ตรวจว่าใช้อีเมลบริษัทถูกต้อง ถ้ายังไม่ได้ ให้แจ้ง HR เพื่อตรวจว่าอีเมลของคุณถูกบันทึกในระบบแล้วหรือไม่</div>
+<p><b>รู้จักแถบเมนูด้านบน</b></p>
+<div class="scroll"><table>
+<tr><th>เมนู</th><th>ใช้ทำอะไร</th></tr>
+<tr><td>📊 ภาพรวม</td><td>ดูสรุปจำนวนรายการและสถานะ</td></tr>
+<tr><td>👥 รายชื่อพนักงาน</td><td>ค้นหาพนักงาน และกด <span class="btn p">＋ เสนอชื่อ</span></td></tr>
+<tr><td>📝 รายการเสนอชื่อ</td><td>ติดตามสถานะ ส่งขออนุมัติ และอนุมัติ</td></tr>
+<tr><td>🔁 Flow อนุมัติ</td><td>ตั้งขั้นและผู้อนุมัติ (ผู้ดูแล)</td></tr>
+<tr><td>📘 ข้อกำหนดตำแหน่ง</td><td>ดูเกณฑ์ของแต่ละระดับ</td></tr>
+<tr><td>🔔 (มุมขวาบน)</td><td>จำนวนรายการที่รอคุณอนุมัติ</td></tr>
+</table></div>
+</section>
+
+<section id="s2">
+<h2>2) บันทึกลายเซ็นของฉัน</h2>
+<p class="sub">ต้องทำก่อนส่งขออนุมัติหรืออนุมัติ</p>
+<div class="step"><div class="no">1</div><div class="b"><h3>กด <span class="btn">✍ ลายเซ็นของฉัน</span> มุมขวาบน</h3><p>วาดลายเซ็นในช่อง แล้วกดบันทึก</p></div></div>
+<div class="step"><div class="no">2</div><div class="b"><h3>ระบบเก็บไว้ใช้ทุกครั้ง</h3><p>ตอนลงนามในแฟ้ม ระบบจะดึงลายเซ็นนี้มาใส่ให้ ไม่ต้องวาดใหม่</p></div></div>
+<div class="tip">ลายเซ็นใช้เฉพาะการเสนอปรับ/ลดตำแหน่งเท่านั้น</div>
+</section>
+
+<section id="s3">
+<h2>3) ผู้เสนอชื่อ: สร้างรายการเสนอชื่อ</h2>
+<p class="sub">1 พนักงานมีรายการที่ยังเปิดอยู่ได้ 1 รายการเท่านั้น</p>
+<div class="step"><div class="no">1</div><div class="b"><h3>ไปเมนู 👥 รายชื่อพนักงาน</h3><p>ค้นหาด้วยรหัสหรือชื่อ</p></div></div>
+<div class="step"><div class="no">2</div><div class="b"><h3>กด <span class="btn p">＋ เสนอชื่อ</span> ที่แถวของพนักงาน</h3><p>ระบบแสดงตำแหน่ง/ระดับปัจจุบันและเกรดประเมินให้เอง</p></div></div>
+<div class="step"><div class="no">3</div><div class="b"><h3>เลือก "ระดับ" และ "ตำแหน่ง" ที่เสนอ</h3><p>ระบบเช็คคุณสมบัติให้ตามเกณฑ์ ถ้าไม่ผ่านเกณฑ์ ต้องใส่ <b>เหตุผลกรณีพิเศษ</b> (Fast Track) ซึ่งต้องได้รับอนุมัติจากประธานเจ้าหน้าที่บริหาร</p></div></div>
+<div class="step"><div class="no">4</div><div class="b"><h3>กดบันทึก</h3><p>รายการสถานะ <span class="tag t-d">ร่าง</span> จะไปอยู่ที่ 📝 รายการเสนอชื่อ และเปิดแฟ้ม Portfolio ให้กรอกต่อ</p></div></div>
+<div class="warn">ถ้าขึ้นว่า "เสนอชื่อได้รายการเดียว" แปลว่าพนักงานคนนี้มีรายการค้างอยู่แล้ว ให้ไปเปิดรายการเดิมแทน</div>
+</section>
+
+<section id="s4">
+<h2>4) ผู้เสนอชื่อ: กรอกแฟ้ม Portfolio ให้ครบ 100%</h2>
+<p class="sub">แฟ้มมี 5 ขั้น แถบเปอร์เซ็นต์ด้านบนจะบอกว่าครบแค่ไหน กรอกแล้วระบบบันทึกอัตโนมัติ</p>
+
+<div class="step"><div class="no" style="background:var(--c1)">1</div><div class="b"><h3>🧾 ข้อมูลและเหตุผล</h3><p>ข้อมูลพนักงานดึงจากระบบให้ ผู้เสนอกรอก <b>เหตุผลและความจำเป็น</b> ที่เสนอปรับตำแหน่ง</p></div></div>
+<div class="step"><div class="no" style="background:var(--c2)">2</div><div class="b"><h3>🏆 ผลงานเด่น</h3><p>กด <span class="btn">＋ เพิ่ม</span> อย่างน้อย 1 รายการ แต่ละรายการกรอกให้ครบทุกช่อง: <b>โครงการ · บทบาท · ผลลัพธ์ · หลักฐาน</b> และ <b>แนบไฟล์</b></p>
+<div class="warn">ผลงานที่กรอกไม่ครบทุกช่องหรือไม่แนบไฟล์ จะไม่นับ และส่งขออนุมัติไม่ได้</div></div></div>
+<div class="step"><div class="no" style="background:var(--c4)">3</div><div class="b"><h3>📊 ผลประเมิน & Competency</h3><p>ให้คะแนน Competency <b>ครบ 10 ข้อ</b> (1–5) แบ่ง 3 ส่วน: Core 40% · Leadership 30% · Functional 30% ระบบคำนวณคะแนนรวมและระดับให้เอง</p>
+<div class="tip">ถ้าให้คะแนน 4–5 หรือ 1–2 ควรเขียนตัวอย่างเหตุการณ์ประกอบ (STAR) ระบบจะเตือนถ้าลืม</div></div></div>
+<div class="step"><div class="no" style="background:var(--c3)">4</div><div class="b"><h3>🌱 การพัฒนา & ความพร้อม</h3><p>เลือก <b>สรุปความพร้อม</b> (บังคับ ต้องเลือก 1 ข้อ) แล้วเขียนรายละเอียดและประเด็นที่ต้องพัฒนา</p>
+<div class="scroll"><table><tr><th>ตัวเลือก</th><th>ใช้เมื่อ</th></tr>
+<tr><td><span class="tag t-ok">พร้อมปฏิบัติงานทันที</span></td><td>มีความสามารถครบสำหรับตำแหน่งใหม่แล้ว</td></tr>
+<tr><td><span class="tag t-s">พร้อมโดยมีแผนพัฒนาเพิ่มเติม</span></td><td>เริ่มได้ แต่ต้องพัฒนาบางเรื่องควบคู่</td></tr>
+<tr><td><span class="tag t-x">ต้องพัฒนาเพิ่มเติมก่อนเลื่อนตำแหน่ง</span></td><td>ยังไม่พร้อม ต้องพัฒนาก่อน</td></tr></table></div>
+<div class="tip">ระบบมีกล่อง "คำแนะนำ" ให้ กด <span class="btn">✓ ใช้คำแนะนำนี้เป็นสรุปความพร้อม</span> เพื่อใช้ตามนั้น หรือเลือกเองก็ได้</div></div></div>
+<div class="step"><div class="no" style="background:var(--c3)">5</div><div class="b"><h3>✍️ ความเห็นและอนุมัติ</h3><p>ขั้นนี้ใช้ตอนผู้อนุมัติให้ความเห็นและลงนาม (ดูหัวข้อ 6) ผู้เสนอไม่ต้องกรอกส่วนของผู้อนุมัติ</p></div></div>
+
+<div class="ok"><b>ครบ 100% แล้ว</b> ปุ่ม "สร้าง Portfolio (PDF)" จะใช้ได้ และกด "ส่งขออนุมัติ" ได้ ถ้ายังไม่ครบ ระบบจะบอกว่า "ยังขาด" อะไรบ้าง</div>
+</section>
+
+<section id="s5">
+<h2>5) ผู้เสนอชื่อ: ส่งขออนุมัติ</h2>
+<p class="sub">เมื่อแฟ้มครบ 100%</p>
+<div class="step"><div class="no">1</div><div class="b"><h3>ลงลายเซ็นผู้เสนอในแฟ้ม</h3><p>กด <span class="btn g">✓ อนุมัติ (ดึงลายเซ็นจากระบบ)</span> ในแฟ้ม (ต้องบันทึกลายเซ็นไว้ตามหัวข้อ 2 ก่อน)</p></div></div>
+<div class="step"><div class="no">2</div><div class="b"><h3>ไปเมนู 📝 รายการเสนอชื่อ → กด <span class="btn p">ส่งขออนุมัติ</span></h3><p>ปุ่มจะจางและมี % กำกับ ถ้าแฟ้มยังไม่ครบ</p></div></div>
+<div class="step"><div class="no">3</div><div class="b"><h3>สถานะเปลี่ยนจาก <span class="tag t-d">ร่าง</span> เป็น <span class="tag t-s">เสนอแล้ว</span></h3><p>ระบบส่งไปยังผู้อนุมัติขั้นถัดไป และมีเลขขั้นกำกับ</p></div></div>
+<div class="info">ถ้าผู้เสนอชื่อเป็นผู้อนุมัติขั้นแรกด้วย (เช่น ผู้บริหารฝ่าย) การส่งขออนุมัติจะนับเป็นการอนุมัติขั้นแรกในตัว และไปขั้นถัดไปทันที ไม่ต้องกดอนุมัติซ้ำ</div>
+</section>
+
+<section id="s6">
+<h2>6) ผู้อนุมัติ: พิจารณาตามขั้นของ Flow</h2>
+<p class="sub">เมื่อมีรายการถึงคุณ จะมีเลขสีแดงที่กระดิ่ง 🔔 และแถบสีเหลืองด้านบน</p>
+
+<div class="step"><div class="no">1</div><div class="b"><h3>เปิดรายการที่รอคุณ</h3><p>กดกระดิ่ง 🔔 หรือเมนู 📝 รายการเสนอชื่อ แล้วเลือกตัวกรอง <b>⏳ รออนุมัติของฉัน</b></p></div></div>
+<div class="step"><div class="no">2</div><div class="b"><h3>เปิดแฟ้ม Portfolio อ่านข้อมูลทั้งหมด</h3><p>ตรวจผลงาน คะแนน Competency และความพร้อมที่ผู้เสนอกรอก</p></div></div>
+
+<p><b>ผู้อนุมัติขั้นที่ 1 (ผจก.ฝ่าย)</b></p>
+<div class="step"><div class="no" style="background:var(--c2)">3</div><div class="b"><h3>กด <span class="btn p">✍ ลงนามพิจารณา (ส่วนที่ 7)</span></h3><p>ที่ขั้น "ความเห็นและอนุมัติ" ให้เลือก <b>ข้อเสนอแนะ</b> ของผู้จัดการ แล้วลงชื่อ/ลายเซ็น</p>
+<div class="scroll"><table><tr><th>ข้อเสนอแนะ</th><th>ความหมาย</th></tr>
+<tr><td><span class="tag t-ok">เห็นควรอนุมัติ</span></td><td>สนับสนุนให้ปรับตำแหน่ง</td></tr>
+<tr><td><span class="tag t-s">อนุมัติโดยมีเงื่อนไข / แผนพัฒนา</span></td><td>ปรับได้ โดยมีเงื่อนไขหรือแผนพัฒนากำกับ</td></tr>
+<tr><td><span class="tag t-x">ไม่เห็นควรอนุมัติ</span></td><td>ไม่สนับสนุน</td></tr></table></div></div></div>
+
+<p><b>ผู้อนุมัติขั้นถัดไป: ผจก.สายงาน (ขั้น 2), Asst./C-Level (ขั้น 4) และ CEO (ขั้น 6) — ขั้นที่มีลายเซ็น</b></p>
+<div class="step"><div class="no" style="background:var(--c4)">3</div><div class="b"><h3>ขั้นที่ต้องลงลายเซ็น: ยืนยันชุดคะแนนของคุณก่อน</h3><p>ในแฟ้มขั้น "3. ผลประเมิน & Competency" ตรวจหรือปรับคะแนนตามความเห็นของคุณ แล้วกด <span class="btn g">✓ ยืนยันชุดคะแนนของฉัน</span></p></div></div>
+<div class="step"><div class="no" style="background:var(--c4)">4</div><div class="b"><h3>ขั้น "4. การพัฒนา & ความพร้อม" เลือก <b>สรุปความพร้อม</b> ของคุณ</h3><p>จำเป็นต้องเลือก ไม่เลือกจะกดอนุมัติไม่ได้ ส่วนรายละเอียดเขียนเพิ่มได้</p></div></div>
+<div class="step"><div class="no" style="background:var(--c4)">5</div><div class="b"><h3>ลงลายเซ็น แล้วตัดสินใจ</h3><p>กลับมาที่ 📝 รายการเสนอชื่อ แล้วเลือกปุ่มด้านล่าง</p></div></div>
+<div class="info"><b>HR Agent (ขั้น 3) และ Committee (ขั้น 5)</b> ไม่ต้องลงลายเซ็นและไม่ต้องยืนยันชุดคะแนน ให้ตรวจแล้วตัดสินใจได้เลย<br>🔒 เมื่อ <b>HR Agent อนุมัติ</b> ปุ่ม Gen Portfolio (PDF) จะถูกล็อก เพื่อให้เอกสารตรงกับที่ผ่านการตรวจ (Super Admin ยังสร้างได้)</div>
+
+<p><b>ปุ่มตัดสินใจ</b></p>
+<div class="scroll"><table>
+<tr><th>ปุ่ม</th><th>เกิดอะไรขึ้น</th><th>ต้องใส่หมายเหตุ?</th></tr>
+<tr><td><span class="btn g">✓ อนุมัติ</span></td><td>ส่งต่อขั้นถัดไป ถ้าเป็นขั้นสุดท้าย (CEO) ผลเป็น "ผ่านการพิจารณา"</td><td>ไม่จำเป็น</td></tr>
+<tr><td><span class="btn">↩ ส่งกลับ</span></td><td>รายการกลับเป็นสถานะ "ร่าง" ให้ผู้เสนอแก้ไขและส่งใหม่ ทำได้เสมอแม้แฟ้มไม่ครบ</td><td><b>ต้องระบุเหตุผล</b> (บอกสิ่งที่ต้องแก้)</td></tr>
+<tr><td><span class="btn r">✕ ไม่อนุมัติ</span></td><td>ปิดรายการ สถานะ "ไม่ผ่านการพิจารณา"</td><td><b>ต้องระบุเหตุผล</b></td></tr>
+</table></div>
+<div class="warn"><b>ข้อกำหนดก่อนกดอนุมัติ:</b> แฟ้ม Portfolio ต้องครบ 100% · ขั้นที่ต้องลงนามต้องยืนยันชุดคะแนนและเลือกสรุปความพร้อมของตนก่อน ถ้าขาด ระบบจะแจ้งว่าขาดอะไร</div>
+</section>
+
+<section id="s7">
+<h2>7) ติดตามสถานะ และความหมาย</h2>
+<p class="sub">ดูได้ที่เมนู 📝 รายการเสนอชื่อ คอลัมน์ "สถานะ / ขั้นอนุมัติ"</p>
+<div class="scroll"><table>
+<tr><th>สถานะ</th><th>ความหมาย</th><th>ใครต้องทำต่อ</th></tr>
+<tr><td><span class="tag t-d">ร่าง</span></td><td>สร้างแล้ว ยังกรอกไม่ครบหรือยังไม่ส่ง</td>ผู้เสนอชื่อ: กรอกแฟ้ม แล้วส่งขออนุมัติ (รายการที่ถูก "ส่งกลับ" ก็กลับมาที่สถานะนี้ ดูเหตุผลในบันทึกของรายการ)</td></tr>
+<tr><td><span class="tag t-s">เสนอแล้ว</span></td><td>อยู่ระหว่างพิจารณา ระบบแสดงว่าอยู่ขั้นไหนและรอใคร</td><td>ผู้อนุมัติของขั้นนั้น</td></tr>
+<tr><td><span class="tag t-ok">ผ่านการพิจารณา</span></td><td>CEO อนุมัติขั้นสุดท้าย ครบทุกขั้นแล้ว</td><td>HR ประกาศผลตามรอบ (1 ม.ค. / 1 ก.ค.) และปรับฐานข้อมูล</td></tr>
+<tr><td><span class="tag t-x">ไม่ผ่านการพิจารณา</span></td><td>ไม่อนุมัติ</td><td>เปิดใหม่ได้ด้วยปุ่ม ↻ เปิดใหม่ (ผู้มีสิทธิ์เสนอชื่อ)</td></tr>
+<tr><td><span class="tag t-d">ยกเลิก</span></td><td>ผู้เสนอยกเลิกรายการ</td><td>-</td></tr>
+</table></div>
+<p><b>ดูประวัติว่าใครทำอะไรเมื่อไร:</b> เปิดดูบันทึกของรายการ จะเห็นเวลา ส่งขออนุมัติ / อนุมัติ / ส่งกลับ / ไม่อนุมัติ พร้อมชื่อผู้ทำและหมายเหตุ</p>
+<p><b>ส่งออกข้อมูล:</b> ปุ่ม <span class="btn p">⬇ ส่งออก Excel</span> และ <span class="btn">🖨 พิมพ์</span> อยู่เหนือตารางรายการ</p>
+<div class="tip">แฟ้ม Portfolio เป็นข้อมูลส่วนบุคคล ใช้เพื่อการพิจารณาปรับตำแหน่งเท่านั้น ไม่ส่งต่อหรือแคปหน้าจอแชร์นอกกระบวนการ</div>
+</section>
+
+<section id="s8">
+<h2>ปัญหาที่พบบ่อย</h2>
+<p class="sub">เจอแบบนี้ ลองแก้ตามนี้ก่อน</p>
+<div class="scroll"><table>
+<tr><th>อาการ</th><th>สาเหตุที่เป็นไปได้ → วิธีแก้</th></tr>
+<tr><td>ปุ่ม "ส่งขออนุมัติ" จาง กดไม่ได้</td><td>แฟ้มยังไม่ครบ 100% → เปิดแฟ้ม ดูหัวข้อ "ยังขาด" แล้วกรอกให้ครบ (ผลงานต้องครบทุกช่องและแนบไฟล์ · Competency ครบ 10 ข้อ · เลือกความพร้อม)</td></tr>
+<tr><td>ขึ้นว่า "ยังไม่ได้ลงลายเซ็น"</td><td>ยังไม่ได้บันทึกลายเซ็น → ทำตามหัวข้อ 2 แล้วกด ✓ อนุมัติ (ดึงลายเซ็นจากระบบ) ในแฟ้ม</td></tr>
+<tr><td>กดอนุมัติไม่ได้ ขึ้นให้ยืนยันชุดคะแนน</td><td>ขั้นของคุณต้องยืนยันชุดคะแนน → ขั้น 3 กด ✓ ยืนยันชุดคะแนนของฉัน</td></tr>
+<tr><td>กดอนุมัติไม่ได้ ขึ้นให้เลือกสรุปความพร้อม</td><td>→ ขั้น 4 เลือก 1 ใน 3 ตัวเลือก แล้วกดอนุมัติใหม่</td></tr>
+<tr><td>ไม่เห็นปุ่มอนุมัติ</td><td>รายการยังไม่ถึงขั้นของคุณ หรือบัญชีไม่ใช่ผู้อนุมัติของขอบเขตนั้น → ตรวจที่คอลัมน์ "สถานะ / ขั้นอนุมัติ" ว่ารอใคร และแจ้งผู้ดูแลถ้าควรเป็นคุณ</td></tr>
+<tr><td>เสนอชื่อไม่ได้ ขึ้น "เสนอชื่อได้รายการเดียว"</td><td>มีรายการเดิมค้างอยู่ → เปิดรายการเดิม หรือยกเลิกรายการเดิมก่อน</td></tr>
+<tr><td>หน้าจอเป็นเวอร์ชันเก่า ปุ่มไม่ตรงคู่มือ</td><td>กด <b>Ctrl + F5</b> เพื่อล้างแคช แล้วดูเลขเวอร์ชันท้ายหน้า</td></tr>
+<tr><td>PDF ตัวอักษรไทยเพี้ยน</td><td>กด Ctrl + F5 แล้วสร้าง PDF ใหม่ ถ้ายังเพี้ยน แจ้งผู้ดูแลพร้อมส่งภาพหน้าจอ</td></tr>
+</table></div>
+<p>ติดปัญหาอื่น ๆ แจ้ง HR / ผู้ดูแลระบบ พร้อมรหัสรายการและภาพหน้าจอ</p>
+</section>
+
+<footer>คู่มือนี้จัดทำจากฟังก์ชันของระบบ ณ ธันวาคม 2569 · ชื่อขั้นอนุมัติเป็นไปตามที่ตั้งค่าในเมนู Flow อนุมัติ</footer>
+</div>
+</body>
+</html>
