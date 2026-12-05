@@ -405,7 +405,7 @@ async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
   db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await Promise.all([loadFlow(),loadLogs(),loadComp(),loadTrain(),loadJd(),loadIdp(),loadPf()]);   /* โหลดขนานกัน (เดิมรอทีละตาราง) */
-  {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const rt=C.find(x=>x.k==='retention');db.retention=rt?rt.data:null}{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
+  {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const rt=C.find(x=>x.k==='retention');db.retention=rt?rt.data:null}{const ps=C.find(x=>x.k==='pf_steps');db.pfsteps=ps?ps.data:null}{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
 }
 /* ===== ธรรมาภิบาลข้อมูล: Audit log · จำกัดการส่งออก · ประกาศความเป็นส่วนตัว/ความยินยอม · ระยะเวลาเก็บข้อมูล (v373) ===== */
 const PRIV_VER='2569-12-v1';
@@ -480,6 +480,18 @@ async function privGate(){
     const go=ov.querySelector('#pvGo'),ck=ov.querySelector('#pvOk');ck.onchange=()=>{go.disabled=!ck.checked};
     ov.querySelector('#pvNo').onclick=()=>doLogout();
     go.onclick=async()=>{go.disabled=true;go.textContent='กำลังบันทึก…';try{const r=await sb.rpc('promo_consent_add',{p_version:PRIV_VER});if(r.error)throw r.error;ov.remove();res()}catch(er){go.disabled=false;go.textContent='รับทราบและเข้าใช้งาน';ov.querySelector('#pvMsg').textContent='บันทึกไม่สำเร็จ: '+errTxt(er)}}})}
+/* เปิด/ปิดขั้นตอนที่ 1–4 ของแฟ้ม Portfolio (Super Admin) — ขั้นที่ปิดนับเป็น 100% และไม่บังคับกรอก เก็บใน promo_config คีย์ pf_steps */
+function PF_OFF(){return new Set(((db.pfsteps&&db.pfsteps.off)||[]).map(String))}
+function openPfSteps(){
+  if(!FLOW.sup)return alert('เฉพาะ Super Admin');
+  const off=PF_OFF(),ST=PF_STEPS.filter(x=>x[0]!=='5');
+  modal(`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="margin:0;font-size:19px">⚙ ขั้นตอนแฟ้ม Portfolio</h2><div class="hint">ติ๊กขั้นที่ "ต้องกรอก" · ขั้นที่ไม่ติ๊ก = ปิด: นับเป็น 100% และไม่ต้องกรอกก่อนส่งขออนุมัติ/อนุมัติ · มีผลกับทุกรายการ</div></div><button class="btn sm" onclick="closeModal()">✕</button></div>
+    <div style="margin-top:12px">${ST.map(([k,t,ic])=>`<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);cursor:pointer"><input type="checkbox" class="pfsK" data-k="${k}" ${off.has(k)?'':'checked'} style="width:auto"><span><b>${ic} ${k}. ${esc(t)}</b></span></label>`).join('')}</div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn pri" id="pfsSave">บันทึก</button></div><div class="hint" id="pfsMsg"></div>`);
+  $('#pfsSave').onclick=async()=>{const o=$$('.pfsK').filter(x=>!x.checked).map(x=>x.dataset.k),data={off:o};
+    const r=await sb.from('promo_config').upsert({k:'pf_steps',data,updated_at:new Date().toISOString()});
+    if(r.error)return $('#pfsMsg').textContent='บันทึกไม่สำเร็จ: '+errTxt(r.error);
+    db.pfsteps=data;audit('pf_steps_set','pf_steps',{off:o});closeModal();alert(o.length?'บันทึกแล้ว — ปิดขั้นที่ '+o.join(', '):'บันทึกแล้ว — เปิดครบทุกขั้น');if(typeof rNoms==='function'){try{rNoms()}catch(_){}}}}
 /* หน้าต่าง Audit log + ระยะเวลาเก็บข้อมูล (Super Admin) */
 async function openAudit(){
   if(!FLOW.sup)return alert('เฉพาะ Super Admin');
@@ -1164,10 +1176,10 @@ async function nomRpc(id,action,note){
   if(action==='submit'||action==='approve'){const nn=db.noms.find(x=>x.id===id),dd0=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{},cp=pfCompleteness(dd0,nn,nn?empOf(nn.empId):null);
     if(!cp.done)throw new Error('แฟ้ม Portfolio ยังไม่ครบ 100% จึง'+(action==='submit'?'ส่งขออนุมัติ':'อนุมัติ')+'ไม่ได้ — ยังขาด: '+cp.miss.join(' · '));
     /* ผู้อนุมัติขั้นที่ไม่ใช่ขั้นแรก (ชื่อขั้นไม่ใช่ HR/Committee เช่น ผจก.สายงาน) ต้องยืนยันชุดคะแนน Competency & Potential ของตนก่อนอนุมัติ — Super Admin ไม่ถูกบังคับ */
-    if(action==='approve'&&nn&&!FLOW.sup&&appMode(nn)&&pfSignStep(nn)){const mine=(dd0.compA||{})['u'+(FLOW.me||'sup')];
-      if(!(mine&&mine.done))throw new Error('ขั้นนี้ต้องประเมินคะแนน Competency & Potential ชุดของคุณก่อนอนุมัติ — เปิดแฟ้ม Portfolio ขั้น "3. ผลประเมิน & Competency" ตรวจ/ปรับคะแนน แล้วกด "✓ ยืนยันชุดคะแนนของฉัน"');
+    if(action==='approve'&&nn&&!FLOW.sup&&appMode(nn)&&pfSignStep(nn)){const mine=(dd0.compA||{})['u'+(FLOW.me||'sup')],OFFn=PF_OFF();
+      if(!OFFn.has('3')&&!(mine&&mine.done))throw new Error('ขั้นนี้ต้องประเมินคะแนน Competency & Potential ชุดของคุณก่อนอนุมัติ — เปิดแฟ้ม Portfolio ขั้น "3. ผลประเมิน & Competency" ตรวจ/ปรับคะแนน แล้วกด "✓ ยืนยันชุดคะแนนของฉัน"');
       const myR=(dd0.readyA||{})['u'+(FLOW.me||'sup')];
-      if(!(myR&&myR.opt))throw new Error('ต้องเลือก "สรุปความพร้อม" ก่อนอนุมัติ — เปิดแฟ้ม Portfolio ขั้น "4. ความพร้อม" แล้วเลือกผล (พร้อมปฏิบัติงานทันที / พร้อมโดยมีแผนพัฒนาเพิ่มเติม / ต้องพัฒนาเพิ่มเติมก่อนเลื่อนตำแหน่ง)')}}
+      if(!OFFn.has('4')&&!(myR&&myR.opt))throw new Error('ต้องเลือก "สรุปความพร้อม" ก่อนอนุมัติ — เปิดแฟ้ม Portfolio ขั้น "4. ความพร้อม" แล้วเลือกผล (พร้อมปฏิบัติงานทันที / พร้อมโดยมีแผนพัฒนาเพิ่มเติม / ต้องพัฒนาเพิ่มเติมก่อนเลื่อนตำแหน่ง)')}}
   if(action==='submit'){const dd=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{};if(!/^data:image\//.test(pfGet(dd,'form.nomSig')||''))throw new Error('ยังไม่ได้ลงลายเซ็น — เปิดแฟ้ม Portfolio ของรายการนี้ แล้วกด "✓ อนุมัติ (ดึงลายเซ็นจากระบบ)" ก่อนจึงจะส่งขออนุมัติได้')}
   const r=action==='submit'?await sb.rpc('promo_nom_submit',{p_id:id}):await sb.rpc('promo_nom_decide',{p_id:id,p_action:action,p_note:note||''});
   if(r.error)throw r.error;const n=db.noms.find(x=>x.id===id);if(n&&r.data){n.status=r.data.status;n.step=r.data.step}
@@ -1556,7 +1568,7 @@ async function rMem(){
     <div class="row noprint"><div style="flex:2"><label>ค้นหา (รหัส / ชื่อ / อีเมล / ฝ่าย)</label><input id="mq" type="search" value="${esc(MEM.q)}"></div>
       <div><label>บัญชี</label><select id="macc"><option value="">ทั้งหมด</option>${['ใช้งานได้','รอยืนยัน','ยังไม่ได้ตั้งรหัสผ่าน','ระงับ'].map(s=>`<option ${MEM.acc===s?'selected':''}>${s}</option>`).join('')}</select></div>
       <div><label>สิทธิ์ Promotion</label><select id="mperm"><option value="">ทั้งหมด</option>${Object.entries(PERM_TH).map(([k,v])=>`<option value="${k}" ${MEM.perm===k?'selected':''}>${v}</option>`).join('')}</select></div>
-      <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div><div style="flex:0"><button class="btn" id="mAudit">📜 Audit log</button></div>${(()=>{const n=MEM.rows.filter(x=>!mailOk(x)).length;return n?`<div style="flex:0"><button class="btn" id="mNoMail" title="คัดลอกรหัสและชื่อของสมาชิกที่ยังไม่มีอีเมล">📋 คัดลอกรหัสที่ยังไม่มีอีเมล (${n})</button></div>`:''})()}${(()=>{const have=new Set(MEM.rows.map(x=>x.id)),n=(db.emps||[]).filter(e=>e.id&&!have.has(e.id)).length;return n?`<div style="flex:0"><button class="btn pri" id="mSync" title="เพิ่มพนักงานที่นำเข้าแล้วแต่ยังไม่อยู่ในรายชื่อสมาชิก">⇄ ซิงก์ให้ครบ (+${n})</button></div>`:''})()}</div>
+      <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div><div style="flex:0"><button class="btn" id="mAudit">📜 Audit log</button></div>${FLOW.sup?'<div style="flex:0"><button class="btn" id="mPfs" title="เปิด/ปิดขั้นตอนที่ 1–4 ของแฟ้ม Portfolio">⚙ ขั้นตอนแฟ้ม</button></div>':''}${(()=>{const n=MEM.rows.filter(x=>!mailOk(x)).length;return n?`<div style="flex:0"><button class="btn" id="mNoMail" title="คัดลอกรหัสและชื่อของสมาชิกที่ยังไม่มีอีเมล">📋 คัดลอกรหัสที่ยังไม่มีอีเมล (${n})</button></div>`:''})()}${(()=>{const have=new Set(MEM.rows.map(x=>x.id)),n=(db.emps||[]).filter(e=>e.id&&!have.has(e.id)).length;return n?`<div style="flex:0"><button class="btn pri" id="mSync" title="เพิ่มพนักงานที่นำเข้าแล้วแต่ยังไม่อยู่ในรายชื่อสมาชิก">⇄ ซิงก์ให้ครบ (+${n})</button></div>`:''})()}</div>
     <div class="hint" style="margin:10px 0">แสดง ${Math.min(list.length,150)} จาก ${list.length} คน${list.length>150?' (พิมพ์ค้นหาเพื่อกรอง)':''}</div>
     <div class="scroll"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>อีเมล</th><th>ฝ่าย</th><th>บัญชี</th><th>สิทธิ์ Promotion</th><th>ขอบเขตข้อมูล</th><th></th></tr></thead><tbody>
     ${list.slice(0,150).map(r=>{const a=accOf(r),ac=MEM.access.get(r.id),pm=ac?ac.perm:'none';
@@ -1601,7 +1613,7 @@ async function rMem(){
       x=await sb.from('employees').delete().eq('id',id).select('id');if(x.error)throw x.error;if(!x.data||!x.data.length)throw new Error('ไม่มีสิทธิ์ลบแถวพนักงาน (ฐานข้อมูลไม่อนุญาต หรือไม่พบแถว) — ใช้ "⛔ ระงับ" แทน');
       audit('member_delete',id,{name:r.name});MEM.rows=MEM.rows.filter(y=>y.id!==id);MEM.access.delete(id);db.emps=(db.emps||[]).filter(y=>y.id!==id);if(db.approvers)db.approvers=db.approvers.filter(y=>y.emp_id!==id);rMem()}
     catch(er){alert('ลบไม่สำเร็จ: '+errTxt(er));rMem()}});
-  $('#mAudit').onclick=openAudit;
+  $('#mAudit').onclick=openAudit;if($('#mPfs'))$('#mPfs').onclick=openPfSteps;
   if($('#mNoMail'))$('#mNoMail').onclick=async()=>{const t=MEM.rows.filter(x=>!mailOk(x)).map(x=>x.id+'\t'+(x.name||'')).join('\n');
     try{await navigator.clipboard.writeText(t);$('#mNoMail').textContent='คัดลอกแล้ว ✓'}catch(_){prompt('คัดลอกข้อความนี้ (Ctrl+C)',t)}};
   /* ซิงก์สมาชิกให้ครบ: เพิ่มพนักงานที่นำเข้า (promo_employees) แต่ยังไม่อยู่ใน employees — ยังไม่มีอีเมล/สิทธิ์ (กำหนดทีหลังด้วย ✎ และตั้งรหัสผ่าน) */
@@ -1896,6 +1908,7 @@ function pfProgress(d,n,e){
   const todo=[];if(!c.items[0][1])todo.push([1,'ระบุเหตุผลและความจำเป็น']);if(!c.items[1][1])todo.push([2,AS.n?`ผลงานต้องกรอกครบทุกช่องและแนบไฟล์ (ครบ ${AS.ok}/${AS.n} รายการ)`:'เพิ่มผลงานอย่างน้อย 1 รายการ']);if(!c.items[2][1])todo.push([3,`ให้คะแนน Competency ให้ครบ (${c.scores}/${PF_COMP.length} ข้อ)`]);if(!c.items[3][1])todo.push([4,'เลือกความพร้อมสำหรับตำแหน่งใหม่']);  const g=p=>{const v=pfGet(d,p);return v==null?'':v},evN=(Array.isArray(pfGet(d,'form.eval'))?pfGet(d,'form.eval'):[]).filter(r=>r&&(r.kpi||r.comp)).length,trN=(Array.isArray(pfGet(d,'form.train'))?pfGet(d,'form.train'):[]).filter(r=>r&&r.course).length;
   const b1=1;
   const steps={1:{pct:b1?100:0,txt:'ข้อมูลพนักงาน (ดึงจากระบบอัตโนมัติ)'},2:{pct:AS.n?Math.round(AS.ok/AS.n*100):0,txt:AS.n?`ผลงานครบ ${AS.ok}/${AS.n} รายการ`:'ยังไม่มีผลงาน'},3:{pct:Math.round(c.scores/PF_COMP.length*100),txt:`ให้คะแนน ${c.scores}/${PF_COMP.length} ข้อ${evN?` · ผลประเมินย้อนหลัง ${evN} ปี`:''}`},4:{pct:c.items[3][1]?100:0,txt:`${c.items[3][1]?'เลือกความพร้อมแล้ว':'ยังไม่เลือกความพร้อม'}${trN?` · อบรม ${trN} รายการ`:''}`},5:{pct:g('form.mgrOpt')&&g('form.mgrSig')?100:g('form.mgrOpt')||g('form.mgrSig')?50:0,txt:`ข้อเสนอแนะ ${g('form.mgrOpt')?'✓':'○'} · ลายเซ็น ${g('form.mgrSig')?'✓':'○'}`}};
+  {const OFF=PF_OFF();OFF.forEach(k=>{if(steps[k]&&k!=='5')steps[k]={pct:100,txt:'ปิดขั้นตอนนี้ — ไม่ต้องกรอก',off:1}})}
   return{c,pct,ok,todo,steps}}
 const pfStepOf=path=>/^docs\./.test(path)?'6':/^compA?\./.test(path)||/^form\.eval/.test(path)?'3':/^form\.ach/.test(path)?'2':/^(form\.(train|ready)|readyA\.)/.test(path)?'4':/^form\.(mgr|hr|appr)/.test(path)?'5':'1';
 function pfTouch(step){const m=PF.data.meta=PF.data.meta||{};const now=new Date().toISOString(),by=(FLOW.me||''),nm=((empOf(FLOW.me)||{}).name)||($('#meTxt')&&$('#meTxt').textContent)||by;m.at=now;m.by=by;m.byName=nm;m.steps=m.steps||{};m.steps[step]={at:now,by:nm}}
@@ -1904,7 +1917,7 @@ function tlHtml(Q,step,d){
   const first=PF_STEPS.find(([k])=>['1','2','3','4'].includes(k)&&!Q.ok[k]);
   const nomO=db.noms.find(x=>x.id===PF.nomId),show5=mgrMode(nomO)||!!pfGet(d,'form.mgrOpt');
   return PF_STEPS.filter(([k])=>k!=='5'||show5).map(([k,title,ic],i)=>{const s=Q.steps[k],st=(d.meta&&d.meta.steps&&d.meta.steps[k])||null,state=s.pct>=100?'done':s.pct>0?'part':'todo',opt=false;
-    return `<button class="tl-item ${state} ${step===k?'on':''}" data-step="${k}"><span class="tl-dot">${state==='done'?'✓':ic}</span><span class="tl-main"><b>${k}. ${title}</b>${opt?' <span class="hint">(ไม่บังคับ)</span>':''}${first&&first[0]===k?' <span class="tag pri" style="font-size:11px">ทำต่อที่นี่</span>':''}<span class="tl-bar"><i style="width:${s.pct}%"></i></span><span class="hint" style="font-size:12px">${s.pct}% · ${esc(s.txt)}</span>${st?`<span class="hint" style="font-size:11.5px;display:block">อัปเดต ${fmtAt(st.at)} · ${esc(st.by||'')}</span>`:''}</span></button>`}).join('')}
+    return `<button class="tl-item ${state} ${step===k?'on':''}" data-step="${k}"><span class="tl-dot">${state==='done'?'✓':ic}</span><span class="tl-main"><b>${k}. ${title}</b>${opt?' <span class="hint">(ไม่บังคับ)</span>':''}${s.off?' <span class="tag" style="font-size:11px">ปิดขั้นตอน</span>':''}${first&&first[0]===k?' <span class="tag pri" style="font-size:11px">ทำต่อที่นี่</span>':''}<span class="tl-bar"><i style="width:${s.pct}%"></i></span><span class="hint" style="font-size:12px">${s.pct}% · ${esc(s.txt)}</span>${st?`<span class="hint" style="font-size:11.5px;display:block">อัปเดต ${fmtAt(st.at)} · ${esc(st.by||'')}</span>`:''}</span></button>`}).join('')}
 const pfEmp=n=>empOf(n.empId)||{name:'(ไม่พบ)',grades:{}};
 function pfCell(n){const Q=pfProgress(db.pf[n.id]||{},n,pfEmp(n)),m=(db.pf[n.id]||{}).meta;
   return `<a href="#" data-pfo="${esc(n.id)}" style="text-decoration:none;color:inherit;display:block;min-width:130px" title="${esc(Q.todo.length?'ยังขาด: '+Q.todo.map(x=>x[1]).join(' · '):'ข้อมูลครบแล้ว')}${m&&m.at?' · อัปเดต '+fmtAt(m.at)+' โดย '+(m.byName||''):''}"><div style="display:flex;gap:6px;align-items:center"><span class="tl-bar" style="flex:1;margin:0"><i style="width:${Q.pct}%"></i></span><b style="font-size:12.5px;color:${Q.pct>=100?'var(--ok)':'inherit'}">${Q.pct}%</b></div><div class="hint" style="font-size:11.5px">${Q.pct>=100?'✓ ครบแล้ว':esc((Q.todo[0]||[0,''])[1])}</div></a>`}
@@ -2155,9 +2168,10 @@ function pfNomSigDraw(n,e,hide){const bs=['#pfNomSig','#pfNomSig2'].map(s=>$(s))
     b.querySelectorAll('.pfNomSignClr').forEach(x=>x.onclick=()=>{if(draft){pfSet(d,'form.nomSig','');pfSet(d,'form.nomSigName','');pfSet(d,'form.nomSigDate','')}else pfReadyA(d).sig='';se()})})}function pfCompleteness(d,n,e){
   const g=p=>{const v=pfGet(d,p);return v==null?'':v},miss=[];
   const basic=true;
-  const AS=achStat(d),ach=AS.all?1:0;if(!AS.n)miss.push('ผลงานและความสำเร็จ อย่างน้อย 1 รายการ');else if(!AS.all)miss.push(`ผลงานและความสำเร็จ ต้องกรอกครบทุกช่องและแนบไฟล์ (ครบ ${AS.ok}/${AS.n} รายการ)`);
-  const sc=PF_COMP.filter((_,i)=>{const v=pfGet(d,`comp.s.${i}`);return v!==''&&v!=null}).length;if(sc<PF_COMP.length)miss.push(`ประเมิน Competency (ให้คะแนน ${sc}/${PF_COMP.length} ข้อ)`);
-  const rd=!!g('form.readyOpt');if(!rd)miss.push('ความพร้อมสำหรับตำแหน่งใหม่ (เลือกผล)');
+  const OFF=PF_OFF();   /* ขั้นที่ Super Admin ปิด = นับเป็น 100% ไม่บังคับกรอก */
+  const AS=achStat(d),ach=(OFF.has('2')||AS.all)?1:0;if(!OFF.has('2')){if(!AS.n)miss.push('ผลงานและความสำเร็จ อย่างน้อย 1 รายการ');else if(!AS.all)miss.push(`ผลงานและความสำเร็จ ต้องกรอกครบทุกช่องและแนบไฟล์ (ครบ ${AS.ok}/${AS.n} รายการ)`)}
+  const sc0=PF_COMP.filter((_,i)=>{const v=pfGet(d,`comp.s.${i}`);return v!==''&&v!=null}).length,sc=OFF.has('3')?PF_COMP.length:sc0;if(sc<PF_COMP.length)miss.push(`ประเมิน Competency (ให้คะแนน ${sc}/${PF_COMP.length} ข้อ)`);
+  const rd=OFF.has('4')||!!g('form.readyOpt');if(!rd)miss.push('ความพร้อมสำหรับตำแหน่งใหม่ (เลือกผล)');
   return{items:[['ข้อมูลข้อเสนอ',basic],['ผลงาน',ach>0],['Competency',sc===PF_COMP.length],['ความพร้อม',rd]],miss,done:!miss.length,docs:0,scores:sc}}
 const pfReadyHtml=c=>`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${c.items.map(([t,ok])=>`<span class="tag ${ok?'ok':'warn'}">${ok?'✓':'○'} ${t}</span>`).join('')}</div>${c.done?'<div class="hint" style="margin-top:6px;color:var(--ok)">ข้อมูลครบแล้ว — สร้าง Portfolio (PDF) ได้</div>':`<div class="hint" style="margin-top:6px">ยังไม่ครบ: ${esc(c.miss.join(' · '))}</div>`}`;
 /* แทรก zero-width space ระหว่างคำไทย เพื่อให้ตัวสร้าง PDF ตัดบรรทัดตรงขอบคำ (ไม่ตัดกลางสระ/วรรณยุกต์) และไม่ล้นช่อง */
