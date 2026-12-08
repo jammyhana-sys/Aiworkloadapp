@@ -1317,7 +1317,7 @@ function rNoms(){
   $$('#v-noms [data-sub]').forEach(b=>b.onclick=()=>{const nn=db.noms.find(x=>x.id===b.dataset.sub),Q=nn?pfProgress(db.pf[nn.id]||{},nn,pfEmp(nn)):null;
     if(Q&&Q.pct<100)return alert(`ยังส่งขออนุมัติไม่ได้ — แฟ้ม Portfolio ต้องครบ 100% ก่อน (ตอนนี้ ${Q.pct}%)\n\nยังขาด:\n- ${Q.todo.map(x=>x[1]).join('\n- ')}\n\nกดปุ่ม 📁 แฟ้ม เพื่อกรอกให้ครบ`);
     if(confirm('ส่งขออนุมัติรายการนี้? (หลังส่งแล้วแก้ไขไม่ได้จนกว่าจะถูกส่งกลับ)'))run(b.dataset.sub,'submit','','ส่งขออนุมัติแล้ว')});
-  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{if(confirm('อนุมัติรายการนี้ในขั้นปัจจุบัน?'))run(b.dataset.ap,'approve','')});
+  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{const r=prompt('อนุมัติรายการนี้ในขั้นปัจจุบัน\n\nใส่ความเห็น/คอมเมนต์ของผู้อนุมัติ (จำเป็น) แล้วกด ตกลง เพื่อยืนยันอนุมัติ — กด ยกเลิก เพื่อไม่อนุมัติ');if(r===null)return;if(!r.trim())return alert('กรุณาใส่ความเห็น/คอมเมนต์ก่อนอนุมัติ');run(b.dataset.ap,'approve',r.trim())});
   $$('#v-noms [data-rt]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ส่งกลับให้ผู้เสนอแก้ไข (จำเป็น)');if(r&&r.trim())run(b.dataset.rt,'return',r.trim())});
   $$('#v-noms [data-rj]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ไม่อนุมัติ (จำเป็น) — รายการจะเป็น "ไม่ผ่านการพิจารณา"');if(r&&r.trim())run(b.dataset.rj,'reject',r.trim())});
   $$('#v-noms [data-arch]').forEach(b=>b.onclick=async()=>{const [id,v]=b.dataset.arch.split('|'),s=new Set(db.archived||[]);v==='1'?s.add(id):s.delete(id);
@@ -2115,10 +2115,10 @@ function rPf(){
     if(!pfGet(PF.data,'form.mgrOpt'))return alert('กรุณาเลือก "ข้อเสนอแนะ" ก่อนส่งอนุมัติ');
     if(!(pfGet(PF.data,'form.mgrName')||'').trim())return alert('กรุณากรอก ลงชื่อผู้บังคับบัญชา ก่อนส่งอนุมัติ');
     if(!pfGet(PF.data,'form.mgrSig'))return alert('กรุณาลงลายเซ็นก่อนส่งอนุมัติ');
-    if(!(pfGet(PF.data,'form.mgrReason')||'').trim()&&!confirm('ยังไม่ได้กรอกเหตุผล ต้องการส่งต่อเลยหรือไม่?'))return;
+    if(!(pfGet(PF.data,'form.mgrReason')||'').trim())return alert('กรุณากรอกเหตุผล/ความเห็น ก่อนส่งอนุมัติ');
     if(!confirm('บันทึกความเห็นและส่งอนุมัติขั้นถัดไป? (ส่งแล้วแก้ไขความเห็นไม่ได้)'))return;
     const b=$('#pfSend');b.disabled=true;
-    try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve','');alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
+    try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve',(pfGet(PF.data,'form.mgrReason')||'').trim());alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
     catch(er){b.disabled=false;alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}};
   $('#pfPdf').onclick=()=>pdf($('#pfPdf'));if($('#pfPdf2'))$('#pfPdf2').onclick=()=>pdf($('#pfPdf2'));
   {const c0=pfCompleteness(PF.data,n,e),lk=pfGenLocked(n);['#pfPdf','#pfPdf2'].forEach(s=>{const b=$(s);if(b&&(lk||!c0.done)){b.disabled=true;b.style.opacity=.5;b.title=lk?PF_LOCK_MSG:pfGenTip(n,e,PF.data)}})}
