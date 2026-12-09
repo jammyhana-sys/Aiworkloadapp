@@ -180,6 +180,52 @@ async function compImport(buf,name,year){
   const c2=await sb.from('promo_config').upsert({k:'competency_meta',data:{file:name,year,at:new Date().toISOString(),n:ids.length},updated_at:new Date().toISOString()});if(c2.error)throw c2.error;
   await loadComp();return{n:ids.length,core:ids.filter(i=>r.byEmp[i].core).length,man:ids.filter(i=>r.byEmp[i].managerial).length,unmatched:ids.filter(i=>!known.has(i)).length};
 }
+/* ============ ข้อมูลเงินเดือน (ลับ) — นำเข้า/ดูได้เฉพาะผู้มีสิทธิ์จัดการ + ขอบเขตทั้งหมด · เก็บตาราง promo_salary แยก · โหลดเฉพาะตอนเปิดหน้า นำเข้า/ตั้งค่า ============ */
+db.sal=null;db.salErr='';let SAL_SHOW=false,SAL_Q='';
+async function salLoad(){db.sal=null;db.salErr='';if(!(CAN.manage&&CAN.all))return;
+  try{const r=await sb.from('promo_salary').select('*').range(0,9999);if(r.error){db.salErr=r.error.message||String(r.error);return}db.sal={};(r.data||[]).forEach(x=>{db.sal[x.emp_id]=x})}catch(er){db.salErr=(er&&er.message)||String(er)}}
+const salNum=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/[,\s฿บาท]/g,''));return isNaN(n)?null:n};
+const salFmt=n=>n==null?'-':n.toLocaleString('th-TH',{minimumFractionDigits:0,maximumFractionDigits:2});
+function salParse(buf){
+  if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
+  const wb=XLSX.read(buf,{type:'array',cellDates:false}),ws=wb.Sheets[wb.SheetNames[0]];
+  const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false});
+  const hi=aoa.findIndex(r=>r.some(c=>/รหัส|emp.?id/i.test(String(c)))&&r.some(c=>/เงินเดือน|salary/i.test(String(c))));if(hi<0)throw new Error('ไม่พบแถวหัวตาราง — ต้องมีคอลัมน์ "รหัสพนักงาน" และ "เงินเดือน"');
+  const H=aoa[hi].map(c=>String(c).trim()),ix=re=>H.findIndex(h=>re.test(h));
+  const ci={id:ix(/รหัส|emp.?id/i),sal:ix(/เงินเดือน|salary/i),pos:ix(/ค่าตำแหน่ง|position/i),oth:ix(/อื่น|other/i),eff:ix(/มีผล|effective/i)};
+  if(ci.sal<0)throw new Error('ไม่พบคอลัมน์ "เงินเดือน"');
+  const idOf=v=>{const s=String(v??'').trim();return /^\d+$/.test(s)&&s.length<5?s.padStart(5,'0'):s};
+  const rows=[];let skip=0;
+  aoa.slice(hi+1).forEach(r=>{const id=idOf(r[ci.id]),sal=salNum(r[ci.sal]);if(!id||sal==null){skip++;return}
+    rows.push({id,salary:sal,posAl:ci.pos>=0?salNum(r[ci.pos]):null,other:ci.oth>=0?salNum(r[ci.oth]):null,eff:ci.eff>=0?String(r[ci.eff]??'').trim():''})});
+  if(!rows.length)throw new Error('ไม่พบแถวข้อมูลที่มีรหัสพนักงานและเงินเดือน');
+  return{rows,skip};
+}
+async function salImport(buf,name,effDef){
+  if(!(CAN.manage&&CAN.all))throw new Error('ต้องมีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด');
+  const r=salParse(buf),known=new Set(db.emps.map(e=>e.id)),now=new Date().toISOString();
+  const rows=r.rows.map(x=>({emp_id:x.id,data:{salary:x.salary,posAl:x.posAl,other:x.other,eff:x.eff||effDef||''},file:name,updated_at:now}));
+  for(let i=0;i<rows.length;i+=100){const u=await sb.from('promo_salary').upsert(rows.slice(i,i+100),{onConflict:'emp_id'});if(u.error)throw u.error}
+  await salLoad();return{n:rows.length,skip:r.skip,unmatched:rows.filter(x=>!known.has(x.emp_id)).length};
+}
+function salTbl(){
+  const box=$('#salbox');if(!box)return;
+  if(db.salErr){box.innerHTML=`<div class="hint" style="color:var(--bad)">โหลดข้อมูลเงินเดือนไม่สำเร็จ: ${esc(db.salErr)}${/promo_salary/.test(db.salErr)?' (ยังไม่ได้รัน supabase_update_hub84.sql)':''}</div>`;return}
+  if(!db.sal){box.innerHTML='';return}
+  const ids=Object.keys(db.sal),nm=new Map(db.emps.map(e=>[e.id,e])),q=SAL_Q.trim().toLowerCase();
+  let list=ids.map(id=>{const e=nm.get(id)||{},s=db.sal[id],d=s.data||{};return{id,name:e.name||'(ไม่พบในรายชื่อพนักงาน)',dept:[e.dept,e.section].filter(Boolean).join(' / '),d,t:(d.salary||0)+(d.posAl||0)+(d.other||0),file:s.file,at:s.updated_at}}).sort((a,b)=>a.id.localeCompare(b.id));
+  if(q)list=list.filter(x=>(x.id+' '+x.name+' '+x.dept).toLowerCase().includes(q));
+  const mk=n=>SAL_SHOW?salFmt(n):(n==null?'-':'••••••');
+  box.innerHTML=ids.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><input id="salq" placeholder="ค้นหา รหัส / ชื่อ / สังกัด" value="${esc(SAL_Q)}" style="max-width:260px"><button class="btn sm" id="salshow">${SAL_SHOW?'🙈 ซ่อนตัวเลข':'👁 แสดงตัวเลข'}</button><button class="btn sm bad" id="saldel">ลบข้อมูลเงินเดือนทั้งหมด</button><span class="hint">ทั้งหมด ${ids.length} คน${q?` · พบ ${list.length}`:''}${list.length>100?' · แสดง 100 แรก':''}</span></div>
+    <div class="scroll"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>สังกัด</th><th style="text-align:right">เงินเดือน</th><th style="text-align:right">ค่าตำแหน่ง</th><th style="text-align:right">เงินเพิ่มอื่น ๆ</th><th style="text-align:right">รวม</th><th>วันที่มีผล</th></tr></thead><tbody>${list.slice(0,100).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.name)}</td><td>${esc(x.dept)}</td><td style="text-align:right">${mk(x.d.salary)}</td><td style="text-align:right">${mk(x.d.posAl)}</td><td style="text-align:right">${mk(x.d.other)}</td><td style="text-align:right"><b>${mk(x.t)}</b></td><td>${esc(x.d.eff||'-')}</td></tr>`).join('')||'<tr><td colspan="8" class="hint">ไม่พบรายการ</td></tr>'}</tbody></table></div>`:'';
+  if($('#salq'))$('#salq').oninput=e=>{SAL_Q=e.target.value;const p=e.target.selectionStart;salTbl();const n=$('#salq');if(n){n.focus();n.setSelectionRange(p,p)}};
+  if($('#salshow'))$('#salshow').onclick=()=>{SAL_SHOW=!SAL_SHOW;salTbl()};
+  if($('#saldel'))$('#saldel').onclick=async()=>{if(!confirm('ลบข้อมูลเงินเดือนของพนักงานทั้งหมดออกจากระบบ?\n\nย้อนกลับไม่ได้ — ต้องนำเข้าไฟล์ใหม่'))return;
+    const r=await sb.from('promo_salary').delete().neq('emp_id','');if(r.error)return alert('ลบไม่สำเร็จ: '+errTxt(r.error));await salLoad();salTbl();$('#salmsg').textContent='ลบข้อมูลเงินเดือนแล้ว'};
+}
+function salTemplate(){if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');
+  const ws=XLSX.utils.aoa_to_sheet([['รหัสพนักงาน','ชื่อ-สกุล','เงินเดือน','ค่าตำแหน่ง','เงินเพิ่มอื่น ๆ','วันที่มีผล'],['00001','(ตัวอย่าง) ชื่อ นามสกุล',0,0,0,'01/01/2569']]);
+  ws['!cols']=[{wch:14},{wch:28},{wch:14},{wch:14},{wch:16},{wch:14}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'เงินเดือน');XLSX.writeFile(wb,'แม่แบบนำเข้าเงินเดือน.xlsx')}
 /* ============ ประวัติการฝึกอบรม (นำเข้าจาก Excel รายบุคคล) ============ */
 db.train={};
 db.trCats=null;
@@ -2619,6 +2665,10 @@ function rData(){
     <div class="hint" style="margin-bottom:10px">ไฟล์ "รายงานสรุปผลการประเมิน Competency" (ชีต <b>Core</b> และ <b>Managerial</b>) — จับคู่กับพนักงานด้วยรหัสผู้ถูกประเมิน เก็บคะแนนรวม เกรด ผู้ประเมิน และคะแนนรายข้อ · นำเข้าซ้ำในปีเดียวกันจะแทนที่ข้อมูลปีนั้น</div>
     <div class="row" style="align-items:end"><div style="flex:2"><label>ไฟล์ Excel</label><input type="file" id="cpx" accept=".xlsx,.xls"></div><div><label>ปีที่ประเมิน (พ.ศ.)</label><input id="cpy" type="number" value="2568"></div></div>
     <div id="cpmsg" class="hint" style="margin-top:10px">${db.compYear?`ข้อมูลปัจจุบัน: ปี ${db.compYear} · ${Object.keys(db.comp).length} คน`:'ยังไม่เคยนำเข้า'}</div></div>`:''}
+  ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าข้อมูลเงินเดือน (.xlsx / .csv) 🔒</h2>
+    <div class="hint" style="margin-bottom:10px">ข้อมูลลับ — เห็นและนำเข้าได้เฉพาะผู้มีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด (ผู้อนุมัติและผู้ใช้อื่นมองไม่เห็น) · ไฟล์ต้องมีแถวหัวตารางคอลัมน์ <b>รหัสพนักงาน</b> และ <b>เงินเดือน</b> (ไม่บังคับ: ค่าตำแหน่ง · เงินเพิ่มอื่น ๆ · วันที่มีผล) · จับคู่ด้วยรหัสพนักงาน · นำเข้าซ้ำจะแทนที่ของคนที่อยู่ในไฟล์ · ตารางด้านล่างซ่อนตัวเลขไว้เป็นค่าเริ่มต้น</div>
+    <div class="row" style="align-items:end"><div style="flex:2"><label>ไฟล์เงินเดือน</label><input type="file" id="salx" accept=".xlsx,.xls,.csv"></div><div><label>วันที่มีผล (ถ้าไฟล์ไม่มีคอลัมน์)</label><input id="saleff" placeholder="เช่น 01/01/2569"></div><div style="flex:0"><button class="btn" id="saltpl">⬇ แม่แบบ</button></div></div>
+    <div id="salmsg" class="hint" style="margin-top:10px">กำลังโหลด…</div><div id="salbox"></div></div>`:''}
   ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าประวัติการฝึกอบรม (.xlsx รายบุคคล)</h2>
     <div class="hint" style="margin-bottom:10px">เลือกไฟล์ "ประวัติการฝึกอบรม (TRAINING RECORD)" ของพนักงานได้หลายไฟล์พร้อมกัน — จับคู่พนักงานด้วย ชื่อ + นามสกุล (ในเซลล์ชื่อ) เก็บหลักสูตร วันที่ จำนวนชั่วโมง สถานที่/สถาบัน วิทยากร (ไม่เก็บค่าใช้จ่าย) · นำเข้าซ้ำจะแทนที่ประวัติของคนนั้น · แสดงในแฟ้ม Portfolio ขั้น 4 และใน PDF</div>
     <div class="row" style="align-items:end"><div style="flex:2"><label>ไฟล์ Excel (เลือกได้หลายไฟล์)</label><input type="file" id="trx" accept=".xlsx" multiple></div></div>
@@ -2650,6 +2700,12 @@ function rData(){
     try{const y=+$('#cpy').value||2568;const r=await compImport(await f.arrayBuffer(),f.name,y);
       m.innerHTML=`<span style="color:var(--ok)">✓ นำเข้าสำเร็จ ปี ${y}: ผู้ถูกประเมิน ${r.n} คน (Core ${r.core} · Managerial ${r.man})${r.unmatched?` · <span style="color:var(--warn)">ไม่พบในรายชื่อพนักงาน ${r.unmatched} คน</span>`:''}</span>`}
     catch(er){m.innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}${/promo_competency/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub62.sql)':''}</span>`}};
+  if($('#salbox')){const sm=$('#salmsg');salLoad().then(()=>{sm.textContent=db.salErr?'':db.sal?(Object.keys(db.sal).length?`ข้อมูลปัจจุบัน: ${Object.keys(db.sal).length} คน`:'ยังไม่เคยนำเข้า'):'';salTbl()});
+    $('#saltpl').onclick=salTemplate;
+    $('#salx').onchange=async e=>{const f=e.target.files[0];if(!f)return;sm.textContent='กำลังอ่านไฟล์และบันทึกขึ้นระบบกลาง…';
+      try{const r=await salImport(await f.arrayBuffer(),f.name,$('#saleff').value.trim());
+        sm.innerHTML=`<span style="color:var(--ok)">✓ นำเข้าสำเร็จ ${r.n} คน${r.skip?` · ข้ามแถวที่ไม่มีรหัส/เงินเดือน ${r.skip} แถว`:''}${r.unmatched?` · <span style="color:var(--warn)">ไม่พบในรายชื่อพนักงาน ${r.unmatched} คน</span>`:''}</span>`;salTbl()}
+      catch(er){sm.innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}${/promo_salary/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub84.sql)':''}</span>`}e.target.value=''}}
   if($('#idpx'))$('#idpx').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;const m=$('#idpmsg');m.textContent='กำลังอ่านไฟล์…';
     try{const r=await idpImport(fs,(i,t)=>{m.textContent=`กำลังอ่านไฟล์ ${i}/${t}… (ไฟล์ใหญ่ อาจใช้เวลาสักครู่)`});
       m.innerHTML=`<span style="color:var(--ok)">✓ นำเข้า IDP สำเร็จ: ${r.emps} คน · ${r.rows} รายการ จาก ${r.files} ไฟล์</span>`+(r.skipped?`<div class="hint" style="margin-top:4px">ข้าม ${r.skipped} ไฟล์ที่ไม่ใช่ไฟล์ IDP รายฝ่าย</div>`:'')+(r.unknown?`<div style="color:var(--warn);margin-top:6px">รหัสพนักงานที่ไม่อยู่ในระบบ ${r.unknown} รหัส (ข้าม)</div>`:'')+(r.failed.length?`<div style="color:var(--bad);margin-top:6px">อ่านไม่สำเร็จ: ${esc(r.failed.join(' · '))}</div>`:'')}
