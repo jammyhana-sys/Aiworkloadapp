@@ -774,7 +774,7 @@ function ceoRows(){
     let pf=null;try{pf=pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct}catch(_){}
     return{n,e,ck:ck.length?`${ok}/${ck.length}`:'-',avg:n.snap&&n.snap.avg!=null?fmt1(n.snap.avg):'-',pf,adj,cur:adj?+adj.cur:(sal&&sal.salary!=null?+sal.salary:null),amt:adj?(+adj.new)-(+adj.cur):null,pct:adj&&adj.pct!=null?+adj.pct:null,nw:adj?+adj.new:null,lg,since,atCeo:n.status==='เสนอแล้ว'&&n.step===ceoStep}}).sort((x,y)=>(y.atCeo-x.atCeo)||String(y.n.at).localeCompare(String(x.n.at)))}
 /* ประเภทการเสนอตามอายุงานในตำแหน่งปัจจุบัน: < 2 ปี = กรณีพิเศษ (Fast Track) · ≥ 2 ปี = ปกติ (Regular) — ใช้ค่าเดียวกับคอลัมน์อายุงาน (ไฟล์ที่นำเข้า ถ้าไม่มีใช้ค่าที่ระบบคำนวณ) */
-function ceoYrs(id,e){if(CEO_D&&CEO_D.ptN){const m=String(CEO_D.pt[id]||'').match(/(\d+)\s*ปี\s*(\d+)\s*เดือน\s*(\d+)\s*วัน/);return m?(+m[1]*365.25+(+m[2])*30.4375+(+m[3]))/365.25:null}
+function ceoYrs(id,e){if(CEO_D&&CEO_D.ptN){const m=String(CEO_D.pt[id]||'').match(/(\d+)\s*ปี\s*(\d+)\s*เดือน\s*(\d+)\s*วัน/);return m&&(+m[1]||+m[2]||+m[3])?(+m[1]*365.25+(+m[2])*30.4375+(+m[3]))/365.25:null}   /* ค่า 0 ปี 0 เดือน 0 วัน (ปรับตำแหน่ง 21 ธ.ค. 2568) ไม่นำมาตัดสินประเภท → ใช้ประเภทที่ตั้งไว้ตอนเสนอ */
   const ps=posSince(e);return ps.iso?(Date.now()-new Date(ps.iso).getTime())/31557600000:null}
 const ceoTyp=(r)=>{const y=ceoYrs(r.n.empId,r.e);return y==null?(r.n.portfolioOnly?'ผลงาน':r.n.special?'กรณีพิเศษ (Fast Track)':'ปกติ (Regular)'):y<2?'กรณีพิเศษ (Fast Track)':'ปกติ (Regular)'};
 const ceoPt=(id,e)=>CEO_D&&CEO_D.ptN?(CEO_D.pt[id]!=null?ptShort(CEO_D.pt[id]):'-'):posTen(e);
