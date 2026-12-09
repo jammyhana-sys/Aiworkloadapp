@@ -1366,7 +1366,13 @@ function rNoms(){
   $$('#v-noms [data-sub]').forEach(b=>b.onclick=()=>{const nn=db.noms.find(x=>x.id===b.dataset.sub),Q=nn?pfProgress(db.pf[nn.id]||{},nn,pfEmp(nn)):null;
     if(Q&&Q.pct<100)return alert(`ยังส่งขออนุมัติไม่ได้ — แฟ้ม Portfolio ต้องครบ 100% ก่อน (ตอนนี้ ${Q.pct}%)\n\nยังขาด:\n- ${Q.todo.map(x=>x[1]).join('\n- ')}\n\nกดปุ่ม 📁 แฟ้ม เพื่อกรอกให้ครบ`);
     if(confirm('ส่งขออนุมัติรายการนี้? (หลังส่งแล้วแก้ไขไม่ได้จนกว่าจะถูกส่งกลับ)'))run(b.dataset.sub,'submit','','ส่งขออนุมัติแล้ว')});
-  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{if(confirm('อนุมัติรายการนี้ในขั้นปัจจุบัน?'))run(b.dataset.ap,'approve','')});
+  /* กดอนุมัติ → หน้าต่างให้พิมพ์ข้อความ/ความเห็นก่อน (ไม่บังคับ) แล้วบันทึกลงประวัติการอนุมัติ (p_note) */
+  const askApproveNote=n=>new Promise(res=>{const e=empOf(n.empId)||{},st=activeSteps().find(s=>s.step_no===n.step);
+    modal(`<h2 style="margin:0 0 6px;font-size:19px">✓ อนุมัติรายการนี้</h2><div class="hint" style="margin-bottom:10px"><b>${esc(e.name||n.empId)}</b> ${esc(n.empId)} · ${esc(n.fromPos||'')}${n.toPos&&n.toPos!=='-ไม่มี-'?' → '+esc(n.toPos):''}<br>ขั้น: ${esc(st?st.name:'')}</div>
+      <label>ข้อความ / ความเห็นประกอบการอนุมัติ (ไม่บังคับ — บันทึกในประวัติการอนุมัติ)</label><textarea id="apNote" rows="4" style="width:100%" placeholder="เช่น เห็นควรอนุมัติ เนื่องจาก…"></textarea>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="apNo">ยกเลิก</button><button class="btn pri" id="apOk">✓ ยืนยันอนุมัติ</button></div>`);
+    $('#apNote').focus();$('#apNo').onclick=()=>{closeModal();res(null)};$('#apOk').onclick=()=>{const v=$('#apNote').value.trim();closeModal();res(v)}});
+  $$('#v-noms [data-ap]').forEach(b=>b.onclick=async()=>{const n=db.noms.find(x=>x.id===b.dataset.ap);if(!n)return;const note=await askApproveNote(n);if(note===null)return;run(n.id,'approve',note)});
   $$('#v-noms [data-rt]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ส่งกลับให้ผู้เสนอแก้ไข (จำเป็น)');if(r&&r.trim())run(b.dataset.rt,'return',r.trim())});
   $$('#v-noms [data-rj]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ไม่อนุมัติ (จำเป็น) — รายการจะเป็น "ไม่ผ่านการพิจารณา"');if(r&&r.trim())run(b.dataset.rj,'reject',r.trim())});
   $$('#v-noms [data-arch]').forEach(b=>b.onclick=async()=>{const [id,v]=b.dataset.arch.split('|'),s=new Set(db.archived||[]);v==='1'?s.add(id):s.delete(id);
