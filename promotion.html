@@ -132,7 +132,7 @@ const STATUS=['ร่าง','เสนอแล้ว','ผ่านการ�
 const STCLS={'ร่าง':'','เสนอแล้ว':'pri','ผ่านการพิจารณา':'ok','ไม่ผ่านการพิจารณา':'bad','ยกเลิก':'warn'};
 const GRADE_YEARS=['2564','2565','2566','2567','2568'];
 const DEF={minAvg:3.0,minGrade:2.7,gradeYears:3,minTenure:2,yearBE:2569};
-/* นโยบาย: ทุกระดับต้องมีอายุงานในตำแหน่ง (ระดับปัจจุบัน) อย่างน้อย 2 ปี — ใช้กับทุกคน ตั้งค่าให้ต่ำกว่า 2 ไม่ได้ */
+/* นโยบาย: ทุกระดับต้องมีอายุงานในระดับตำแหน่ง (ระดับปัจจุบัน) อย่างน้อย 2 ปี — ใช้กับทุกคน ตั้งค่าให้ต่ำกว่า 2 ไม่ได้ */
 const MIN_POS_YEARS=2;const minPosY=c=>Math.max(MIN_POS_YEARS,+(c&&c.minTenure)||0);
 let db={emps:[],reqs:[],noms:[],orders:[],cfg:{...DEF},imported:null};
 /* ============ ระบบกลาง (Supabase) — ใช้ session เดียวกับแอปหลัก ============ */
@@ -567,7 +567,7 @@ const toISO=v=>{if(v==null||v==='')return '';if(typeof v==='number'&&v>20000&&v<
 const yearsBetween=(iso,to=new Date())=>{if(!iso)return null;const d=new Date(iso+'T00:00:00Z');return (to-d)/(365.25*864e5)};
 /* วันที่มีผลในไฟล์เป็นเลขลำดับวัน (serial) ที่ปีเป็น พ.ศ. อยู่ในช่องปี ค.ศ. เช่น 242554 = 24/2/2564 → แปลงเป็น วัน/เดือน/ปี พ.ศ. */
 const effDate=v=>{if(v==null||v==='')return '';const s=String(v).trim();if(!/^\d{5,7}$/.test(s))return s;const d=new Date(Date.UTC(1899,11,30)+(+s)*864e5);if(isNaN(d))return s;return `${String(d.getUTCDate()).padStart(2,"0")}/${String(d.getUTCMonth()+1).padStart(2,"0")}/${d.getUTCFullYear()}`};
-/* อายุงานในตำแหน่งปัจจุบัน = นับจาก "วันที่มีผล" ของการปรับตำแหน่งครั้งล่าสุด (ถ้าไม่มีประวัติ นับจากวันเริ่มงาน) */
+/* อายุงานในระดับตำแหน่งปัจจุบัน = นับจาก "วันที่มีผล" ของการปรับตำแหน่งครั้งล่าสุด (ถ้าไม่มีประวัติ นับจากวันเริ่มงาน) */
 const beToISO=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(effDate(s));return m?`${+m[3]-543}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
 /* อายุงานในระดับปัจจุบัน: นับจากวันที่มีผล "เลื่อน/เปลี่ยนระดับ" ล่าสุด — การแต่งตั้งใหม่ที่ระดับเดิม (เช่น ประกาศ ป.002/2569 ที่ทุกคนมีผล 01/01/2569 โดยระดับ from = to) ไม่นับเป็นจุดเริ่มต้นใหม่ */
 const lvInTxt=s=>{const m=String(s||'').match(/ระดับ(?:ตำแหน่ง)?\s*(\d+)/);return m?+m[1]:null};
@@ -677,7 +677,7 @@ function evalEmp(e){
   if(last.length<c.gradeYears)why.push(`มีเกรดไม่ครบ ${c.gradeYears} ปีล่าสุด (มี ${last.length} ปี)`);
   if(avg!=null&&avg<c.minAvg)why.push(`เกรดเฉลี่ย ${fmt1(avg)} < ${c.minAvg}`);
   if(min!=null&&min<c.minGrade)why.push(`มีเกรดต่ำกว่าเกณฑ์ขั้นต่ำ`);
-  if(posY!=null&&posY<minPosY(c))why.push(`อายุงานในตำแหน่ง ${fmt1(posY)} ปี < ${minPosY(c)} ปี (ทุกระดับ)`);
+  if(posY!=null&&posY<minPosY(c))why.push(`อายุงานในระดับตำแหน่ง ${fmt1(posY)} ปี < ${minPosY(c)} ปี (ทุกระดับ)`);
   if(e.level>=14)why.push('Level สูงสุดแล้ว');
   return{avg,min,ten,last,pass:!why.length,why};
 }
@@ -699,7 +699,7 @@ async function newPortfolioNom(empId){
   db.noms.push(rec);db.pf[rec.id]={};openPf(rec.id)}
 
 /* ============ แสดงผล ============ */
-const V={cur:'dash',emp:{q:'',lv:'',dept:'',only:'',sort:'id',dir:1,lim:100},nom:{q:'',st:'',g:'',l:'',d:'',s:''}};
+const V={cur:'dash',emp:{q:'',lv:'',dept:'',only:'',sort:'id',dir:1,lim:100},nom:{q:'',st:''}};
 function show(v){if((v==='flow'||v==='mem'||v==='data')&&!FLOW.sup)v='dash';V.cur=v;$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+v));$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));render()}
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
 function render(){({dash:rDash,emps:rEmps,noms:rNoms,flow:rFlow,mem:rMem,pf:rPf,reqs:rReqs,data:rData})[V.cur]()}
@@ -710,7 +710,7 @@ const DSC={'ร่าง':'#cbd5e1','เสนอแล้ว':'#6366f1','ผ่
 const D_KEYS=[['group','กลุ่ม'],['line','สายงาน'],['dept','ฝ่าย'],['section','แผนก']];
 function dBars(rows){const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,n])=>`<div class="bar"><span class="n" style="min-width:120px">${l}</span><i style="width:${n/mx*45}%"></i><span>${n}</span></div>`).join('')||'<div class="hint">ไม่มีข้อมูล</div>'}
 function dStack(c,tot){if(!tot)return '<span class="hint">–</span>';return `<div style="display:flex;height:12px;border-radius:99px;overflow:hidden;background:#eee;min-width:120px">${STATUS.map(s=>c[s]?`<i title="${s} ${c[s]}" style="width:${c[s]/tot*100}%;background:${DSC[s]};border-radius:0;height:12px"></i>`:'').join('')}</div>`}
-/* ---- โปรไฟล์ประชากร: อายุตัว / อายุงาน / อายุงานในตำแหน่ง (ปัจจุบัน + ย้อนหลัง 2 ครั้ง) / เพศ / การศึกษา ---- */
+/* ---- โปรไฟล์ประชากร: อายุตัว / อายุงาน / อายุงานในระดับตำแหน่ง (ปัจจุบัน + ย้อนหลัง 2 ครั้ง) / เพศ / การศึกษา ---- */
 const D_AGE=[[0,25,'ต่ำกว่า 25 ปี'],[25,30,'25–29 ปี'],[30,35,'30–34 ปี'],[35,40,'35–39 ปี'],[40,45,'40–44 ปี'],[45,50,'45–49 ปี'],[50,55,'50–54 ปี'],[55,200,'55 ปีขึ้นไป']];
 const D_TEN=[[0,2,'ต่ำกว่า 2 ปี'],[2,5,'2–5 ปี'],[5,10,'5–10 ปี'],[10,15,'10–15 ปี'],[15,20,'15–20 ปี'],[20,99,'20 ปีขึ้นไป']];
 const D_POS=[[0,2,'ต่ำกว่า 2 ปี'],[2,4,'2–4 ปี'],[4,6,'4–6 ปี'],[6,10,'6–10 ปี'],[10,99,'10 ปีขึ้นไป']];
@@ -720,7 +720,7 @@ const D_GEN=[[0,1945,'Silent (ก่อน 2489)'],[1946,1964,'Baby Boomer (2489
 const dGen=e=>{const y=parseInt(String(e.birth||'').slice(0,4));if(!y||isNaN(y))return D_NA;const g=D_GEN.find(x=>y>=x[0]&&y<=x[1]);return g?g[2]:D_NA};
 const dBand=(v,B)=>{if(v==null||isNaN(v)||v<0)return D_NA;const b=B.find(x=>v>=x[0]&&v<x[1]);return b?b[2]:D_NA};
 const eduBest=e=>Math.max(eduRankOf(e.edu&&e.edu.lvl),eduRankOf(e.edu&&e.edu.lvl0));
-/* ช่วงอายุงานในตำแหน่ง: [ปัจจุบัน, ก่อนหน้า 1, ก่อนหน้า 2] (ปี) — นับเฉพาะการเปลี่ยนระดับจริง ไม่นับแต่งตั้งที่ระดับเดิม */
+/* ช่วงอายุงานในระดับตำแหน่ง: [ปัจจุบัน, ก่อนหน้า 1, ก่อนหน้า 2] (ปี) — นับเฉพาะการเปลี่ยนระดับจริง ไม่นับแต่งตั้งที่ระดับเดิม */
 function posPeriods(e){
   const pts=(e.hist||[]).map(h=>({iso:beToISO(h.date),lf:lvInTxt(h.from),lt:lvInTxt(h.to)})).filter(x=>x.iso&&!(x.lf!=null&&x.lt!=null&&x.lf===x.lt)).map(x=>x.iso).sort();
   const cur=yearsBetween(posSince(e).iso),starts=[e.start,...pts].filter(Boolean).sort();
@@ -744,13 +744,13 @@ function dDemoHtml(emps,ev,noms){
   <div class="grid g4" style="margin-bottom:12px">
     <div class="kpi"><span>อายุตัวเฉลี่ย</span><b>${f1(avg(emps.map(e=>yearsBetween(e.birth))))}</b><span>ผู้ถูกเสนอ ${f1(avg(nomE.map(e=>yearsBetween(e.birth))))}</span></div>
     <div class="kpi"><span>อายุงานรวมเฉลี่ย</span><b>${f1(avg(emps.map(e=>yearsBetween(e.start))))}</b><span>ผู้ถูกเสนอ ${f1(avg(nomE.map(e=>yearsBetween(e.start))))}</span></div>
-    <div class="kpi"><span>อายุงานในตำแหน่งปัจจุบันเฉลี่ย</span><b>${pAvg(emps,0)}</b><span>ผู้ถูกเสนอ ${pAvg(nomE,0)}</span></div>
+    <div class="kpi"><span>อายุงานในระดับตำแหน่งปัจจุบันเฉลี่ย</span><b>${pAvg(emps,0)}</b><span>ผู้ถูกเสนอ ${pAvg(nomE,0)}</span></div>
     <div class="kpi"><span>เพศ</span><b style="font-size:20px">${sexes.map(s=>`${esc(s)} ${emps.filter(e=>(String(e.sex||'').trim()||D_NA)===s).length}`).join(' · ')}</b></div></div>
   <div class="grid gw">
     ${dDemoTbl('Generation (ตามปีเกิด พ.ศ.)',emps,ev,st,e=>dGen(e),D_GEN.map(g=>g[2]).filter(l=>emps.some(e=>dGen(e)===l)).concat([D_NA]))}
     ${dDemoTbl('อายุงานตั้งแต่เริ่มเข้าทำงาน',emps,ev,st,e=>dBand(yearsBetween(e.start),D_TEN),L(D_TEN))}
-    ${dDemoTbl('อายุงานในตำแหน่งปัจจุบัน',emps,ev,st,e=>dBand(PP.get(e.id)[0],D_POS),L(D_POS))}
-    <div class="card"><h2>อายุงานในตำแหน่ง — ปัจจุบันและย้อนหลัง 2 ครั้ง</h2><div class="scroll"><table><thead><tr><th>ช่วงอายุงาน</th><th style="text-align:right">ตำแหน่งปัจจุบัน</th><th style="text-align:right">ครั้งก่อน (1)</th><th style="text-align:right">ครั้งก่อน (2)</th></tr></thead><tbody>${posRows}
+    ${dDemoTbl('อายุงานในระดับตำแหน่งปัจจุบัน',emps,ev,st,e=>dBand(PP.get(e.id)[0],D_POS),L(D_POS))}
+    <div class="card"><h2>อายุงานในระดับตำแหน่ง — ปัจจุบันและย้อนหลัง 2 ครั้ง</h2><div class="scroll"><table><thead><tr><th>ช่วงอายุงาน</th><th style="text-align:right">ตำแหน่งปัจจุบัน</th><th style="text-align:right">ครั้งก่อน (1)</th><th style="text-align:right">ครั้งก่อน (2)</th></tr></thead><tbody>${posRows}
       <tr style="font-weight:700;background:#f6f4ff"><td>เฉลี่ย (พนักงานทั้งหมด)</td>${[0,1,2].map(i=>`<td style="text-align:right">${pAvg(emps,i)}</td>`).join('')}</tr>
       <tr style="font-weight:700;background:#fdf2f8"><td>เฉลี่ย (ผู้ถูกเสนอชื่อ)</td>${[0,1,2].map(i=>`<td style="text-align:right">${pAvg(nomE,i)}</td>`).join('')}</tr></tbody></table></div>
       <div class="hint" style="margin-top:8px">นับจากประวัติการเลื่อน/เปลี่ยนระดับในไฟล์พนักงาน (ไม่นับการแต่งตั้งที่ระดับเดิม) · "(ไม่มีข้อมูล)" = ยังไม่เคยเปลี่ยนตำแหน่งตามประวัติที่มี</div></div>
@@ -829,7 +829,7 @@ function dMatrixHtml(emps){
   const ageRows=lv.map(l=>{const a=emps.filter(e=>e.level===l);return{l,n:a.length,age:avg(a,ageOf),ten:avg(a,tenOf)}}),amax=Math.max(...ageRows.map(r=>r.age||0),1),oa=avg(emps,ageOf),ot=avg(emps,tenOf);
   return `<div class="card" style="margin-top:16px"><h2>ตาราง 2 มิติ: Level × ${MCT[mc]}</h2>
     <div class="row noprint" style="gap:8px;margin-bottom:8px;align-items:center"><b style="font-size:13px">มุมมอง:</b>${[['group','กลุ่มงาน'],['line','สายงาน'],['dept','ฝ่าย']].map(([k,t])=>`<button class="btn${mc===k?' pri':''} sm" data-dcol="${k}">${t}</button>`).join('')}<span style="width:12px"></span></div>
-    <div class="row noprint" style="gap:8px;margin-bottom:8px">${[['n','จำนวนคน'],['age','อายุตัวเฉลี่ย (ปี)'],['ten','อายุงานเฉลี่ย (ปี)'],['pten','อายุงานในตำแหน่งเฉลี่ย (ปี)']].map(mxBtn).join('')}<button class="btn${nomOn?' pri':''} sm" data-dnom="1" style="${nomOn?'background:#dc2626;border-color:#dc2626':''}" title="แสดง/ซ่อนตำแหน่งใหม่ของผู้ถูกเสนอปรับตำแหน่ง">🔴 ผู้ถูกเสนอปรับตำแหน่ง (${noms.length})</button><span class="hint" style="align-self:center">${cols.length<all.length?`แสดง ${cols.length} ${MCT[mc]}ที่มีพนักงานมากสุด จาก ${all.length} ${MCT[mc]} · `:''}สีเข้ม = ค่าสูง · เลื่อนดูทางขวาได้</span></div>
+    <div class="row noprint" style="gap:8px;margin-bottom:8px">${[['n','จำนวนคน'],['age','อายุตัวเฉลี่ย (ปี)'],['ten','อายุงานเฉลี่ย (ปี)'],['pten','อายุงานในระดับตำแหน่งเฉลี่ย (ปี)']].map(mxBtn).join('')}<button class="btn${nomOn?' pri':''} sm" data-dnom="1" style="${nomOn?'background:#dc2626;border-color:#dc2626':''}" title="แสดง/ซ่อนตำแหน่งใหม่ของผู้ถูกเสนอปรับตำแหน่ง">🔴 ผู้ถูกเสนอปรับตำแหน่ง (${noms.length})</button><span class="hint" style="align-self:center">${cols.length<all.length?`แสดง ${cols.length} ${MCT[mc]}ที่มีพนักงานมากสุด จาก ${all.length} ${MCT[mc]} · `:''}สีเข้ม = ค่าสูง · เลื่อนดูทางขวาได้</span></div>
     ${nomOn&&noms.length?`<div class="hint" style="margin:0 0 8px;color:#dc2626">กรอบแดงทึบ <b>+n</b> = จำนวนผู้ถูกเสนอปรับที่จะย้ายมาอยู่ Level นี้ (สมมติอยู่ฝ่ายเดิม) · กรอบแดงประ <b>−n</b> = จำนวนที่จะย้ายออกจากช่องเดิม ·เลื่อนเมาส์เหนือช่องเพื่อดูรายชื่อ</div>`:''}
     <div class="scroll" style="max-height:520px"><table style="min-width:${180+cols.length*90}px"><thead><tr><th style="${th};left:0;z-index:3;text-align:left;min-width:110px">Level</th>${cols.map(c=>`<th style="${th}" title="${esc(c)}">${esc(c)}<div class="hint" style="font-weight:400">${dc.get(c)} คน</div></th>`).join('')}<th style="${th};background:#f6f4ff">รวม</th></tr></thead>
     <tbody>${lv.map(l=>`<tr><td style="position:sticky;left:0;background:#fff;font-weight:700;white-space:nowrap">${lvl(l)} <span class="hint">(${emps.filter(e=>e.level===l).length})</span>${nomLv.get(l)?` <span style="${RED};border:1px solid #dc2626">+${nomLv.get(l)}</span>`:''}${outLv.get(l)?` <span style="${RED};border:1px dashed #dc2626">−${outLv.get(l)}</span>`:''}</td>${cols.map(c=>{const v=val(cell.get(l+'|'+c)),nl=nomAt.get(l+'|'+c)||[],ol=outAt.get(l+'|'+c)||[],tip=(nl.length?'ผู้ถูกเสนอปรับมาที่ตำแหน่งนี้:\n'+nl.map(x=>`${x.e.name} (L${x.e.level} → L${l})`).join('\n'):'')+(nl.length&&ol.length?'\n\n':'')+(ol.length?'ผู้ถูกเสนอปรับที่จะย้ายออกจากช่องนี้:\n'+ol.map(x=>`${x.e.name} (L${l} → L${x.n.toLevel})`).join('\n'):'');return `<td style="text-align:center;font-size:13px;${shade(v)}${nl.length?'outline:2px solid #dc2626;outline-offset:-2px;':ol.length?'outline:2px dashed #dc2626;outline-offset:-2px;':''}"${nl.length||ol.length?` title="${esc(tip)}"`:''}>${fmt(v)}${nl.length?`${v==null?'':' '}<span style="${RED}">+${nl.length}</span>`:''}${ol.length?`${v==null&&!nl.length?'':' '}<span style="${RED};border:1px dashed #dc2626">−${ol.length}</span>`:''}</td>`}).join('')}<td style="text-align:center;font-weight:700;background:#f6f4ff">${fmt(rowTot(l))}</td></tr>`).join('')}
@@ -892,7 +892,7 @@ function rDash(){
     <div class="card"><h2>เสนอปรับไปยัง Level</h2>${dBars(Object.entries(toLv).sort((a,b)=>parseInt(b[0].slice(6))-parseInt(a[0].slice(6))))}</div></div>
   ${dDemoHtml(emps,ev,noms)}
   ${pfDash()}
-  <div class="hint">เกณฑ์เบื้องต้นตอนนี้: เกรดเฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด ≥ ${db.cfg.minAvg} · ไม่มีเกรดต่ำกว่า ${db.cfg.minGrade} (B- = 2.7) · อายุงานในตำแหน่ง ≥ ${minPosY(db.cfg)} ปี (ทุกระดับ) — ปรับเกณฑ์อื่นได้ที่เมนู นำเข้า / ตั้งค่า</div>`;
+  <div class="hint">เกณฑ์เบื้องต้นตอนนี้: เกรดเฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด ≥ ${db.cfg.minAvg} · ไม่มีเกรดต่ำกว่า ${db.cfg.minGrade} (B- = 2.7) · อายุงานในระดับตำแหน่ง ≥ ${minPosY(db.cfg)} ปี (ทุกระดับ) — ปรับเกณฑ์อื่นได้ที่เมนู นำเข้า / ตั้งค่า</div>`;
   orgFilterWire($('#orgFD'),rDash);
   el.onchange=null;
   el.onclick=e=>{const b=e.target.closest('[data-ddim],[data-dmx],[data-dnom],[data-dcol]');if(!b)return;if(b.hasAttribute('data-dcol'))D.mcol=b.getAttribute('data-dcol');else if(b.hasAttribute('data-dnom'))D.nomShow=!(D.nomShow!==false);else if(b.hasAttribute('data-dmx'))D.mx=b.getAttribute('data-dmx');else D.dim=b.getAttribute('data-ddim');rDash()};
@@ -917,12 +917,12 @@ function rEmps(){
     $('#fq').oninput=e=>{f.q=e.target.value;f.lim=100;rEmps()};$('#flv').onchange=e=>{f.lv=e.target.value;f.lim=100;rEmps()};$('#fonly').onchange=e=>{f.only=e.target.value;f.lim=100;rEmps()}}
   $('#fexp').onclick=()=>{const{a,ev}=filteredEmps();if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');if(!expGuard('รายชื่อพนักงาน (Excel)',{rows:a.length}))return;
     const rows=a.map(e=>{const x=ev.get(e.id),h=e.hist;return{รหัส:e.id,'ชื่อ-สกุล':e.name,ชื่อเล่น:e.nick,ตำแหน่ง:e.pos,Level:e.level,ประเภทพนักงาน:empTypeOf(e),ประเภทการจ้าง:payOf(e),'รหัสกลุ่มงาน':e.groupCode,กลุ่มงาน:e.group,'รหัสสายงาน':e.lineCode,สายงาน:e.line,'รหัสฝ่าย':e.deptCode,ฝ่าย:e.dept,แผนก:e.section,
-      วันเริ่มงาน:e.start,อายุงาน:ymd(e.start),อายุงานในตำแหน่งปัจจุบัน:posTen(e).replace(' *',''),วันเกิด:e.birth,อายุตัว:ymd(e.birth,1),วุฒิ:e.edu.lvl,สาขา:e.edu.major,สถาบัน:e.edu.inst,...Object.fromEntries(GRADE_YEARS.map(y=>['เกรด '+y,e.grades[y]||''])),เกรดเฉลี่ย:x.avg==null?'':Math.round(x.avg*100)/100,'Core คะแนน':((db.comp[e.id]||{}).core||{}).score??'','Core เกรด':((db.comp[e.id]||{}).core||{}).grade||'','Managerial คะแนน':((db.comp[e.id]||{}).managerial||{}).score??'','Managerial เกรด':((db.comp[e.id]||{}).managerial||{}).grade||'',ผ่านเกณฑ์เบื้องต้น:x.pass?'ผ่าน':'ไม่ผ่าน',
+      วันเริ่มงาน:e.start,อายุงาน:ymd(e.start),อายุงานในระดับตำแหน่งปัจจุบัน:posTen(e).replace(' *',''),วันเกิด:e.birth,อายุตัว:ymd(e.birth,1),วุฒิ:e.edu.lvl,สาขา:e.edu.major,สถาบัน:e.edu.inst,...Object.fromEntries(GRADE_YEARS.map(y=>['เกรด '+y,e.grades[y]||''])),เกรดเฉลี่ย:x.avg==null?'':Math.round(x.avg*100)/100,'Core คะแนน':((db.comp[e.id]||{}).core||{}).score??'','Core เกรด':((db.comp[e.id]||{}).core||{}).grade||'','Managerial คะแนน':((db.comp[e.id]||{}).managerial||{}).score??'','Managerial เกรด':((db.comp[e.id]||{}).managerial||{}).grade||'',ผ่านเกณฑ์เบื้องต้น:x.pass?'ผ่าน':'ไม่ผ่าน',
       จำนวนครั้งที่ปรับตำแหน่ง:h.length,ประวัติปรับตำแหน่ง:h.map((q,i)=>`${i+1}) ${q.from} → ${q.to} (${q.order} มีผล ${effDate(q.date)})`).join(' | ')}});
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'พนักงาน');XLSX.writeFile(wb,'Promotion_Employees_'+new Date().toISOString().slice(0,10)+'.xlsx')};
   $('#flv').value=f.lv;$('#fonly').value=f.only;$('#orgFE').innerHTML=orgFilterInner();orgFilterWire($('#orgFE'),()=>{f.lim=100;rEmps()});
   const th=(k,t)=>`<th data-s="${k}">${t}${f.sort===k?(f.dir>0?' ▲':' ▼'):''}</th>`;
-  $('#fhead').innerHTML=th('id','รหัส')+th('name','ชื่อ-สกุล')+'<th>ตำแหน่ง</th>'+th('pay','ประเภทพนักงาน')+th('level','Level')+'<th>เกรด ปี '+GRADE_YEARS.map(y=>y.slice(2)).join('·')+'</th>'+th('avg',`เฉลี่ย ${db.cfg.gradeYears} ปี`)+th('core','Core')+th('man','Managerial')+th('ten','อายุงาน')+th('pten','อายุงานในตำแหน่งปัจจุบัน')+th('age','อายุตัว')+'<th>วุฒิ</th>'+th('dept','สังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก)')+'<th>ประวัติปรับตำแหน่ง</th><th>เกณฑ์เบื้องต้น</th><th></th>';
+  $('#fhead').innerHTML=th('id','รหัส')+th('name','ชื่อ-สกุล')+'<th>ตำแหน่ง</th>'+th('pay','ประเภทพนักงาน')+th('level','Level')+'<th>เกรด ปี '+GRADE_YEARS.map(y=>y.slice(2)).join('·')+'</th>'+th('avg',`เฉลี่ย ${db.cfg.gradeYears} ปี`)+th('core','Core')+th('man','Managerial')+th('ten','อายุงาน')+th('pten','อายุงานในระดับตำแหน่งปัจจุบัน')+th('age','อายุตัว')+'<th>วุฒิ</th>'+th('dept','สังกัด (กลุ่มงาน › สายงาน › ฝ่าย › แผนก)')+'<th>ประวัติปรับตำแหน่ง</th><th>เกณฑ์เบื้องต้น</th><th></th>';
   $$('#fhead th[data-s]').forEach(t=>t.onclick=()=>{if(f.sort===t.dataset.s)f.dir*=-1;else{f.sort=t.dataset.s;f.dir=1}rEmps()});
   const{a,ev}=filteredEmps();
   $('#fcount').textContent=`พบ ${a.length} จาก ${db.emps.length} คน`;
@@ -959,7 +959,7 @@ function openEmp(id){
   const bars=GRADE_YEARS.map(y=>{const g=e.grades[y],p=GP[g]||0;return `<div class="bar"><span class="n">ปี ${y}</span><i style="width:${p/4.3*55}%"></i><span class="gr ${gcls(g)}">${esc(g||'–')}</span></div>`}).join('');
   modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2 style="margin:0;font-size:20px">${esc(e.name)} ${e.nick?`<span class="hint">(${esc(e.nick)})</span>`:''}</h2><div class="hint">รหัส ${esc(e.id)} · ${esc(e.pos)} · Level ${e.level}</div></div><button class="btn sm" onclick="closeModal()">✕ ปิด</button></div>
   <div class="grid g2" style="margin-top:14px"><div><h3 style="margin:0 0 6px;font-size:15px">ข้อมูลทั่วไป</h3><dl class="kv"><dt>กลุ่มงาน</dt><dd>${esc(e.group||'-')} ${e.groupCode?`<span class="hint">(รหัส ${esc(e.groupCode)})</span>`:''}</dd><dt>สายงาน</dt><dd>${esc(e.line||'-')} ${e.lineCode?`<span class="hint">(รหัส ${esc(e.lineCode)})</span>`:''}</dd><dt>ฝ่าย</dt><dd>${esc(e.dept||'-')} ${e.deptCode?`<span class="hint">(รหัส ${esc(e.deptCode)})</span>`:''}</dd><dt>แผนก</dt><dd>${esc(e.section||'-')}</dd>
-    <dt>เพศ</dt><dd>${esc(e.sex)}</dd><dt>ประเภทพนักงาน</dt><dd>${esc(empTypeOf(e)||'-')}${payOf(e)?` <span class="hint">(${esc(payOf(e))}${e.empStatus&&e.empStatus!=='บรรจุ'?' · '+esc(e.empStatus):''})</span>`:''}</dd><dt>วันเริ่มงาน</dt><dd>${thDate(e.start)} <b>(อายุงาน ${ymd(e.start)})</b></dd><dt>อายุงานในตำแหน่งปัจจุบัน</dt><dd><b>${posTen(e)}</b> <span class="hint">${esc(posSrcTxt(posSince(e)))}</span></dd><dt>วันเกิด</dt><dd>${thDate(e.birth)}${e.birth?` (<b>อายุตัว ${ymd(e.birth)}</b>)`:''}</dd>
+    <dt>เพศ</dt><dd>${esc(e.sex)}</dd><dt>ประเภทพนักงาน</dt><dd>${esc(empTypeOf(e)||'-')}${payOf(e)?` <span class="hint">(${esc(payOf(e))}${e.empStatus&&e.empStatus!=='บรรจุ'?' · '+esc(e.empStatus):''})</span>`:''}</dd><dt>วันเริ่มงาน</dt><dd>${thDate(e.start)} <b>(อายุงาน ${ymd(e.start)})</b></dd><dt>อายุงานในระดับตำแหน่งปัจจุบัน</dt><dd><b>${posTen(e)}</b> <span class="hint">${esc(posSrcTxt(posSince(e)))}</span></dd><dt>วันเกิด</dt><dd>${thDate(e.birth)}${e.birth?` (<b>อายุตัว ${ymd(e.birth)}</b>)`:''}</dd>
     <dt>การศึกษาปัจจุบัน</dt><dd>${esc([e.edu.lvl,e.edu.major,e.edu.inst,e.edu.year].filter(Boolean).join(' · ')||'-')}</dd>
     <dt>วุฒิเดิม</dt><dd>${esc([e.edu.lvl0,e.edu.major0,e.edu.inst0,e.edu.year0].filter(Boolean).join(' · ')||'-')}</dd></dl></div>
     <div><h3 style="margin:0 0 6px;font-size:15px">เกรดประเมิน</h3>${bars}<div style="margin-top:8px">เฉลี่ย ${db.cfg.gradeYears} ปีล่าสุด <b>${fmt1(x.avg)}</b> · ${x.pass?'<span class="tag ok">ผ่านเกณฑ์เบื้องต้น</span>':'<span class="tag bad">ไม่ผ่านเกณฑ์</span>'}</div>${x.why.length?`<ul class="hint" style="margin:6px 0 0 18px;padding:0">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}</div></div>
@@ -998,9 +998,9 @@ function autoQual(e,lines){
       return {state:'manual',note:'ต้องตรวจเอง'}}
     /* ประสบการณ์ / ระยะเวลา (ปี) */
     const condsOf=t=>{const lv=t.match(/ระดับ\s*(\d+)[^\d]{0,40}?(?:ไม่น้อยกว่า|อย่างน้อย|ตั้งแต่)\s*(\d+)\s*ปี/),cs=[];
-      /* คิดจาก "อายุงานในตำแหน่งล่าสุด" (posY) — ผู้ที่ระดับปัจจุบัน ≥ ระดับที่กำหนด และอยู่ในตำแหน่งล่าสุดครบปี ถือว่าผ่าน */
-      if(lv){const L7=+lv[1],yrs=+lv[2];cs.push({ok:e.level>=L7?(posY>=yrs?true:(e.level===L7?false:null)):false,txt:e.level>=L7?`ระดับปัจจุบัน ${e.level} · อายุงานในตำแหน่งล่าสุด ${fmt1(posY)} ปี (ต้อง ≥ ${yrs} ปี ที่ระดับ ${L7} ขึ้นไป · ${posSrcTxt(sin)})${posY>=yrs?'':' — ถ้าเคยอยู่ระดับ '+L7+' มาก่อน ให้ตรวจจากประวัติเอง'}`:`ปัจจุบันระดับ ${e.level} ต่ำกว่าระดับ ${L7}`})}
-      const rest=t.replace(lv?lv[0]:'','');[...rest.matchAll(/(?:ไม่น้อยกว่า|อย่างน้อย)\s*(\d+)\s*ปี/g)].forEach(m=>cs.push({ok:posY>=+m[1],txt:`อายุงานในตำแหน่งล่าสุด ${fmt1(posY)} ปี (ต้อง ≥ ${m[1]} · ${posSrcTxt(sin)})`+(/ประสบการณ์ใน|เกี่ยวข้อง/.test(t)?' · สายงานที่เกี่ยวข้องให้ตรวจเอง':'')}));return cs};
+      /* คิดจาก "อายุงานในระดับตำแหน่งล่าสุด" (posY) — ผู้ที่ระดับปัจจุบัน ≥ ระดับที่กำหนด และอยู่ในตำแหน่งล่าสุดครบปี ถือว่าผ่าน */
+      if(lv){const L7=+lv[1],yrs=+lv[2];cs.push({ok:e.level>=L7?(posY>=yrs?true:(e.level===L7?false:null)):false,txt:e.level>=L7?`ระดับปัจจุบัน ${e.level} · อายุงานในระดับตำแหน่งล่าสุด ${fmt1(posY)} ปี (ต้อง ≥ ${yrs} ปี ที่ระดับ ${L7} ขึ้นไป · ${posSrcTxt(sin)})${posY>=yrs?'':' — ถ้าเคยอยู่ระดับ '+L7+' มาก่อน ให้ตรวจจากประวัติเอง'}`:`ปัจจุบันระดับ ${e.level} ต่ำกว่าระดับ ${L7}`})}
+      const rest=t.replace(lv?lv[0]:'','');[...rest.matchAll(/(?:ไม่น้อยกว่า|อย่างน้อย)\s*(\d+)\s*ปี/g)].forEach(m=>cs.push({ok:posY>=+m[1],txt:`อายุงานในระดับตำแหน่งล่าสุด ${fmt1(posY)} ปี (ต้อง ≥ ${m[1]} · ${posSrcTxt(sin)})`+(/ประสบการณ์ใน|เกี่ยวข้อง/.test(t)?' · สายงานที่เกี่ยวข้องให้ตรวจเอง':'')}));return cs};
     /* ข้อที่มีหลายทางเลือก ("... หรือ ...") → แยกตรวจเป็นเงื่อนไข ก / ข / ... ผ่านเมื่อข้อใดข้อหนึ่งผ่าน */
     {const parts=s.split(/\s*หรือ\s*/).map(x=>x.trim()).filter(Boolean);
       if(parts.length>1){const R=parts.map(p=>({p,cs:condsOf(p)})).filter(r=>r.cs.length);
@@ -1171,54 +1171,7 @@ const stepPos=n=>{const i=activeSteps().findIndex(s=>s.step_no===n.step);return 
 const stepName=n=>{const s=(db.steps||[]).find(x=>x.step_no===n.step);return s?s.name:''};
 function canAct(n){if(n.status!=='เสนอแล้ว'||!n.step)return false;if(FLOW.sup)return true;const e=empOf(n.empId);return !!e&&FLOW.mine.some(r=>r.step_no===n.step&&scopeMatchE(r.scope,e))}
 const myPending=()=>db.noms.filter(canAct);
-/* ===== Salary Structure เทียบ Level ใหม่ — แสดงเฉพาะขั้น CEO (ตารางเห็นได้เฉพาะ CEO / Super Admin ตาม RLS) ===== */
-let SAL=null;
-const isCeoStep=n=>{const s=(db.steps||[]).find(x=>x.step_no===n.step);return !!s&&/ceo/i.test(s.name||'')};
-async function loadSal(){if(SAL)return SAL;try{const r=await sb.from('promo_salary_structure').select('*').order('sort');SAL=r.error?[]:(r.data||[])}catch(_){SAL=[]}return SAL}
-const salFmt=v=>v==null?'-':Number(v).toLocaleString('th-TH',{maximumFractionDigits:0});
-function salTenure(e){
-  const now=new Date(),out={};
-  const gy=parseInt(e&&e.edu&&e.edu.year,10);
-  if(gy>2400){const y=(now.getFullYear()+543)-gy;if(y>=0)out.grad={y,label:`ปีจบการศึกษา พ.ศ. ${gy}`}}
-  const b=e&&e.birth?new Date(e.birth):null;
-  if(b&&!isNaN(b)){const d22=new Date(b);d22.setFullYear(d22.getFullYear()+22);const y=(now-d22)/(365.25*864e5);if(y>=0)out.a22={y,label:`อายุ 22 ปี (${d22.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})})`}}
-  return out}
-const salRate=(b,y)=>{const m=b.by_years||{},k=Math.min(40,Math.max(0,Math.floor(y)));return m[k]??m[String(k)]};
-let SALHIDE=true;   /* ค่าเริ่มต้น: ซ่อนตัวเลข (กดรูปดวงตาเพื่อแสดง) */
-const SAL_EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
-SAL_EYEOFF='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
-async function openSal(id){
-  const n=db.noms.find(x=>x.id===id),e=empOf(n.empId)||{};
-  const rows=await loadSal(),T=salTenure(e);
-  const M=v=>SALHIDE?'••••••':salFmt(v),num=s=>{const v=parseFloat(String(s||'').replace(/[^\d.]/g,''));return isNaN(v)||v<=0?null:v};
-  const tbl=(lv,title)=>{const bs=rows.filter(b=>b.level===+lv);if(lv===''||!bs.length)return `<div class="hint" style="margin:10px 0">${esc(title)}: ไม่มีข้อมูล</div>`;
-    return `<div style="margin:12px 0 4px"><b>${esc(title)}</b></div><div class="scroll"><table><thead><tr><th>Band</th><th>Base</th><th>Min</th><th>Midpoint</th><th>Max</th>${T.grad?`<th>ตามประสบการณ์<div class="hint">นับจากปีจบ (${Math.floor(T.grad.y)} ปี)</div></th>`:''}${T.a22?`<th>ตามประสบการณ์<div class="hint">นับจากอายุ 22 (${Math.floor(T.a22.y)} ปี)</div></th>`:''}</tr></thead><tbody>${bs.map(b=>`<tr><td><b>${esc(b.band)}</b></td><td>${M(b.base)}</td><td>${M(b.min)}</td><td>${M(b.mid)}</td><td>${M(b.max)}</td>${T.grad?`<td><b>${M(salRate(b,T.grad.y))}</b></td>`:''}${T.a22?`<td><b>${M(salRate(b,T.a22.y))}</b></td>`:''}</tr>`).join('')}</tbody></table></div>`};
-  /* เทียบเงินที่กรอกกับ Band ของ Level ใหม่ */
-  const cmp=()=>{const cur=num($('#salCur')&&$('#salCur').value),nw=num($('#salNew')&&$('#salNew').value);
-    if(!cur&&!nw)return '<div class="hint" style="margin-top:8px">กรอกเงินเดือนด้านบน เพื่อเทียบกับ Band ของ Level ใหม่</div>';
-    const bs=rows.filter(b=>b.level===+n.toLevel);
-    const pos=(v,b)=>b.min==null||b.max==null?'-':v<b.min?'<span style="color:var(--bad)">ต่ำกว่า Min</span>':v>b.max?'<span style="color:var(--bad)">สูงกว่า Max</span>':'<span style="color:var(--ok)">อยู่ในช่วง Min–Max</span>';
-    const pct=(a,b)=>b?((a/b-1)*100).toFixed(1)+'%':'-';
-    const one=(label,v)=>!v?'':`<div style="margin:12px 0 4px"><b>${label}: ${M(v)} บาท</b>${cur&&nw&&label.startsWith('เงินเดือนที่เสนอ')?` <span class="hint">· เพิ่มจากปัจจุบัน ${SALHIDE?'••••':pct(nw,cur)}</span>`:''}</div>${bs.length?`<div class="scroll"><table><thead><tr><th>Band (L${esc(n.toLevel)})</th><th>ตำแหน่งใน Band</th><th>Compa-ratio (÷ Midpoint)</th><th>Range penetration</th>${T.grad?'<th>เทียบอัตราประสบการณ์ (ปีจบ)</th>':''}${T.a22?'<th>เทียบอัตราประสบการณ์ (อายุ 22)</th>':''}</tr></thead><tbody>${bs.map(b=>{const rg=b.max-b.min,rp=rg>0?((v-b.min)/rg*100).toFixed(0)+'%':'-',cr=b.mid?(v/b.mid*100).toFixed(1)+'%':'-',g=T.grad&&salRate(b,T.grad.y),a=T.a22&&salRate(b,T.a22.y);
-      return `<tr><td><b>${esc(b.band)}</b></td><td>${pos(v,b)}</td><td>${SALHIDE?'•••':cr}</td><td>${SALHIDE?'•••':rp}</td>${T.grad?`<td>${SALHIDE?'•••':(g?pct(v,g):'-')}</td>`:''}${T.a22?`<td>${SALHIDE?'•••':(a?pct(v,a):'-')}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="hint">ไม่มี Band ของ Level ใหม่</div>'}`;
-    return one('เงินเดือนที่เสนอ',nw)+one('เงินเดือนปัจจุบัน',cur)};
-  const body=()=>`${rows.length?tbl(n.toLevel,'Level ใหม่ (L'+n.toLevel+')')+tbl(n.fromLevel,'Level ปัจจุบัน (L'+n.fromLevel+') เพื่อเทียบ')+`<div id="salCmp">${cmp()}</div>`+'<div class="hint" style="margin-top:8px">คอลัมน์ "ตามประสบการณ์" = อัตราเงินเดือนตามอายุงาน (ปี) ของ Band นั้น · ข้อมูลลับ เห็นเฉพาะผู้อนุมัติขั้น CEO · ตัวเลขที่กรอกไม่ถูกบันทึก</div>':'<div class="hint" style="color:var(--bad)">ไม่มีสิทธิ์ดูข้อมูล หรือยังไม่ได้ติดตั้งตาราง (รัน supabase_salary_structure_PRIVATE.sql ใน Supabase)</div>'}`;
-  modal(`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="margin:0;font-size:19px">💰 Salary Structure เทียบ Level ใหม่</h2><div class="hint">${esc(n.empId)} ${esc(e.name||'')} · ${esc(n.fromPos||'')} (L${n.fromLevel}) → <b>${esc(n.toPos||'')}${n.toLevel===''?'':' (L'+n.toLevel+')'}</b></div></div>
-      <div style="display:flex;gap:6px"><button class="btn sm" id="salEye" title="ซ่อน/แสดงตัวเลข" style="display:flex;align-items:center;gap:6px"></button><button class="btn sm" onclick="closeModal()">✕</button></div></div>
-    <div class="card" style="box-shadow:none;border:1px solid var(--line);margin:10px 0;padding:10px 12px"><b>อายุงาน (ประสบการณ์)</b>
-      ${T.grad?`<div>นับจาก${esc(T.grad.label)} → <b>${Math.floor(T.grad.y)} ปี</b></div>`:'<div class="hint">ไม่มีข้อมูลปีจบการศึกษา</div>'}
-      ${T.a22?`<div>นับจาก${esc(T.a22.label)} → <b>${T.a22.y.toFixed(1)} ปี</b></div>`:'<div class="hint">ไม่มีข้อมูลวันเกิด</div>'}</div>
-    <div class="row"><div><label>เงินเดือนปัจจุบัน (บาท)</label><input id="salCur" inputmode="numeric" autocomplete="off" placeholder="กรอกตัวเลข"></div><div style="flex:.6"><label>% ปรับเงิน</label><input id="salPct" inputmode="decimal" autocomplete="off" placeholder="เช่น 8"></div><div><label>เงินเดือนใหม่ (บาท) <span class="hint">คำนวณอัตโนมัติ / กรอกเองได้</span></label><input id="salNew" inputmode="numeric" autocomplete="off" placeholder="อัตโนมัติจาก % ปรับ"></div></div>
-    <div id="salBody">${body()}</div>`);
-  const sync=()=>{const eye=$('#salEye');eye.innerHTML=(SALHIDE?SAL_EYEOFF+' แสดง':SAL_EYE+' ซ่อน');['#salNew','#salCur'].forEach(s=>{const i=$(s);i.style.webkitTextSecurity=SALHIDE?'disc':'none';i.style.textSecurity=SALHIDE?'disc':'none'})};
-  const refresh=()=>{$('#salBody').innerHTML=body();sync()};
-  $('#salEye').onclick=()=>{SALHIDE=!SALHIDE;refresh()};
-  const calc=id=>{const c=num($('#salCur').value),p=parseFloat($('#salPct').value),nw=num($('#salNew').value);
-    if(id==='salNew'){if(c&&nw)$('#salPct').value=String(+((nw/c-1)*100).toFixed(2))}
-    else if(c&&!isNaN(p))$('#salNew').value=String(Math.round(c*(1+p/100)));
-    if($('#salCmp'))$('#salCmp').innerHTML=cmp()};
-  [['#salCur',/[^\d.]/g],['#salPct',/[^\d.\-]/g],['#salNew',/[^\d.]/g]].forEach(([s,re])=>$(s).oninput=e=>{e.target.value=e.target.value.replace(re,'');calc(e.target.id)});  sync();
-}async function nomRpc(id,action,note){
+async function nomRpc(id,action,note){
   /* ต้องกรอกแฟ้ม Portfolio ครบ 100% ก่อนส่งขออนุมัติ และก่อนอนุมัติทุกขั้น (ส่งกลับ/ไม่อนุมัติทำได้เสมอ) */
   if(action==='submit'||action==='approve'){const nn=db.noms.find(x=>x.id===id),dd0=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{},cp=pfCompleteness(dd0,nn,nn?empOf(nn.empId):null);
     if(!cp.done)throw new Error('แฟ้ม Portfolio ยังไม่ครบ 100% จึง'+(action==='submit'?'ส่งขออนุมัติ':'อนุมัติ')+'ไม่ได้ — ยังขาด: '+cp.miss.join(' · '));
@@ -1337,14 +1290,12 @@ function rNoms(){
   const el=$('#v-noms'),f=V.nom;
   if(!db.emps.length){el.innerHTML=needData();return}
   db.archived=db.archived||new Set();
-  let a=db.noms.filter(n=>(f.st==='__arch'?db.archived.has(n.id):!db.archived.has(n.id))&&(!f.st||f.st==='__arch'||(f.st==='__mine'?canAct(n):f.st.startsWith('__step:')?(n.status==='เสนอแล้ว'&&String(n.step)===f.st.slice(7)):f.st==='__pf'?(pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct<100&&!['ยกเลิก','ไม่ผ่านการพิจารณา'].includes(n.status)):n.status===f.st))&&(!f.q||(n.empId+' '+(empOf(n.empId)?.name||'')+' '+[n.empId,(empOf(n.empId)||{}).group,(empOf(n.empId)||{}).line,(empOf(n.empId)||{}).dept,(empOf(n.empId)||{}).section].join(' ')).toLowerCase().includes(f.q.toLowerCase()))&&(!f.g||(empOf(n.empId)||{}).group===f.g)&&(!f.l||(empOf(n.empId)||{}).line===f.l)&&(!f.d||(empOf(n.empId)||{}).dept===f.d)&&(!f.s||(empOf(n.empId)||{}).section===f.s));
+  let a=db.noms.filter(n=>(f.st==='__arch'?db.archived.has(n.id):!db.archived.has(n.id))&&(!f.st||f.st==='__arch'||(f.st==='__mine'?canAct(n):f.st==='__pf'?(pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct<100&&!['ยกเลิก','ไม่ผ่านการพิจารณา'].includes(n.status)):n.status===f.st))&&(!f.q||(n.empId+' '+(empOf(n.empId)?.name||'')).toLowerCase().includes(f.q.toLowerCase())));
   a=a.slice().sort((x,y)=>y.at.localeCompare(x.at));
-  const orgOpt=(k,cur,label)=>`<div><label>${label}</label><select data-norg="${k}"><option value="">ทั้งหมด</option>${[...new Set(db.noms.map(n=>(empOf(n.empId)||{})[{g:'group',l:'line',d:'dept',s:'section'}[k]]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'th')).map(v=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)}</option>`).join('')}</select></div>`;
   const total=activeSteps().length,mineN=myPending().length;
   el.innerHTML=`<div class="card"><div class="row noprint"><div style="flex:2"><label>ค้นหา (รหัส / ชื่อ)</label><input id="nq" type="search" value="${esc(f.q)}"></div>
-    <div><label>สถานะ</label><select id="nst"><option value="">ทั้งหมด</option><option value="__pf" ${f.st==='__pf'?'selected':''}>📁 แฟ้มยังไม่ครบ</option><option value="__mine" ${f.st==='__mine'?'selected':''}>⏳ รออนุมัติของฉัน (${mineN})</option>${activeSteps().map((s,i)=>{const v='__step:'+s.step_no,c=db.noms.filter(n=>!db.archived.has(n.id)&&n.status==='เสนอแล้ว'&&n.step===s.step_no).length;return `<option value="${esc(v)}" ${f.st===v?'selected':''}>🔎 รอที่ขั้น ${i+1} ${esc(s.name||'')} (${c})</option>`}).join('')}<option value="__arch" ${f.st==='__arch'?'selected':''}>📦 Archived (${db.archived.size})</option>${STATUS.map(s=>`<option ${s===f.st?'selected':''}>${s}</option>`).join('')}</select></div>
+    <div><label>สถานะ</label><select id="nst"><option value="">ทั้งหมด</option><option value="__pf" ${f.st==='__pf'?'selected':''}>📁 แฟ้มยังไม่ครบ</option><option value="__mine" ${f.st==='__mine'?'selected':''}>⏳ รออนุมัติของฉัน (${mineN})</option><option value="__arch" ${f.st==='__arch'?'selected':''}>📦 Archived (${db.archived.size})</option>${STATUS.map(s=>`<option ${s===f.st?'selected':''}>${s}</option>`).join('')}</select></div>
     <div style="flex:0"><button class="btn pri" id="nx">⬇ ส่งออก Excel</button></div><div style="flex:0"><button class="btn" onclick="window.print()">🖨 พิมพ์</button></div></div>
-    <div class="row noprint" style="margin-top:8px">${orgOpt('g',f.g,'กลุ่มงาน')}${orgOpt('l',f.l,'สายงาน')}${orgOpt('d',f.d,'ฝ่าย')}${orgOpt('s',f.s,'แผนก')}${(f.g||f.l||f.d||f.s)?'<div style="flex:0;align-self:flex-end"><button class="btn sm" id="norgClr">ล้างตัวกรอง</button></div>':''}</div>
     ${mineN?`<div class="hint" style="margin:10px 0;color:var(--warn)"><b>มี ${mineN} รายการรอคุณอนุมัติ</b></div>`:''}
     <div class="hint" style="margin:10px 0">${a.length} รายการ · เริ่มเสนอชื่อได้ที่เมนู "รายชื่อพนักงาน" ปุ่ม ＋ เสนอชื่อ แล้วกด "ส่งขออนุมัติ" ${FLOW.ready?'':'<span style="color:var(--bad)">· ยังไม่ได้รัน supabase_update_hub51.sql (Flow อนุมัติยังไม่เปิดใช้)</span>'}</div>
     ${approvalStatsHtml()}
@@ -1356,18 +1307,17 @@ function rNoms(){
       <td>${nomTypeTag(n)}<div style="margin-top:3px"><span class="tag ${STCLS[n.status]}">${esc(n.status)}</span></div>${n.status==='เสนอแล้ว'||n.status==='ผ่านการพิจารณา'?nomFlowHtml(n,e):''}${n.special&&n.exc?`<div class="hint" title="${esc(n.exc)}">เหตุผลกรณีพิเศษ: ${esc(cTrunc(n.exc,50))}</div>`:''}${n.note?`<div class="hint">${esc(n.note)}</div>`:''}</td>
       <td class="noprint" style="white-space:nowrap">
         ${n.status==='ร่าง'&&CAN.nom?`${(()=>{const Q=pfProgress(db.pf[n.id]||{},n,pfEmp(n));return `<button class="btn sm pri" data-sub="${esc(n.id)}" ${Q.pct<100?`style="opacity:.5" title="แฟ้มยังไม่ครบ 100% (${Q.pct}%) — ส่งขออนุมัติไม่ได้"`:''}>ส่งขออนุมัติ${Q.pct<100?` (${Q.pct}%)`:''}</button>`})()} ${n.portfolioOnly?'':`<button class="btn sm" data-e="${esc(n.id)}">แก้ไข</button>`} <button class="btn sm bad" data-x="${esc(n.id)}">ลบ</button> `:''}
-        ${act?`${mgrMode(n)&&!FLOW.sup?`<button class="btn sm pri" data-pfo="${esc(n.id)}" title="ผู้อนุมัติขั้นที่ 1: เปิดแฟ้ม กรอกส่วนที่ 7 และลงลายเซ็น แล้วกด ส่งอนุมัติขั้นถัดไป">✍ ลงนามพิจารณา (ส่วนที่ 7)</button>`:`<button class="btn sm ok" data-ap="${esc(n.id)}">✓ อนุมัติ</button>`} <button class="btn sm" data-rt="${esc(n.id)}">↩ ส่งกลับ</button> <button class="btn sm bad" data-rj="${esc(n.id)}">✕ ไม่อนุมัติ</button> ${isCeoStep(n)?`<button class="btn sm pri" data-sal="${esc(n.id)}">💰 Salary Structure</button> `:''}`:''}
+        ${act?`${mgrMode(n)&&!FLOW.sup?`<button class="btn sm pri" data-pfo="${esc(n.id)}" title="ผู้อนุมัติขั้นที่ 1: เปิดแฟ้ม กรอกส่วนที่ 7 และลงลายเซ็น แล้วกด ส่งอนุมัติขั้นถัดไป">✍ ลงนามพิจารณา (ส่วนที่ 7)</button>`:`<button class="btn sm ok" data-ap="${esc(n.id)}">✓ อนุมัติ</button>`} <button class="btn sm" data-rt="${esc(n.id)}">↩ ส่งกลับ</button> <button class="btn sm bad" data-rj="${esc(n.id)}">✕ ไม่อนุมัติ</button> `:''}
         ${nomClosed(n)&&CAN.nom?`<button class="btn sm pri" data-reopen="${esc(n.id)}">↻ เปิดใหม่</button> <button class="btn sm bad" data-x="${esc(n.id)}" title="ลบรายการนี้ถาวร">ลบ</button> `:''}${((n.status==='เสนอแล้ว'||n.status==='ร่าง')&&CAN.nom)||(n.status==='ผ่านการพิจารณา'&&FLOW.sup)?`<button class="btn sm" data-cx="${esc(n.id)}" title="ยกเลิกรายการเสนอชื่อนี้">ยกเลิก</button> `:''}${(CAN.manage||FLOW.sup)&&!['ร่าง','เสนอแล้ว'].includes(n.status)?`<button class="btn sm" data-arch="${esc(n.id)}|${db.archived.has(n.id)?0:1}" title="${db.archived.has(n.id)?'นำกลับมาแสดงในรายการปกติ':'เก็บเข้า Archive (ซ่อนจากรายการปกติ ดูได้ที่ตัวกรอง สถานะ › Archived)'}">${db.archived.has(n.id)?'↩ นำออกจาก Archive':'📦 Archive'}</button> `:''}
         <button class="btn sm" data-pfo="${esc(n.id)}" title="แฟ้ม Promotion Portfolio: แบบฟอร์ม · Competency · Checklist หลักฐาน">📁 แฟ้ม</button> <button class="btn sm" data-lg="${esc(n.id)}">ประวัติ</button></td></tr>`}).join('')||'<tr><td colspan="11" class="hint">ยังไม่มีรายการ</td></tr>'}</tbody></table></div></div>`;
-  $('#nq').oninput=e=>{f.q=e.target.value;rNoms();$('#nq').focus();$('#nq').setSelectionRange(f.q.length,f.q.length)};$('#nst').onchange=e=>{f.st=e.target.value;rNoms()};$$('#v-noms [data-norg]').forEach(s=>s.onchange=e=>{f[s.dataset.norg]=e.target.value;rNoms()});if($('#norgClr'))$('#norgClr').onclick=()=>{f.g=f.l=f.d=f.s='';rNoms()};
+  $('#nq').oninput=e=>{f.q=e.target.value;rNoms();$('#nq').focus();$('#nq').setSelectionRange(f.q.length,f.q.length)};$('#nst').onchange=e=>{f.st=e.target.value;rNoms()};
   $('#nx').onclick=exportNoms;
   const run=async(id,action,note,msg)=>{try{await nomRpc(id,action,note);if(msg)alert(msg);rNoms()}catch(er){alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}};
   $$('#v-noms [data-e]').forEach(b=>b.onclick=()=>{const n=db.noms.find(x=>x.id===b.dataset.e);openNom(n.empId,n.id)});
   $$('#v-noms [data-sub]').forEach(b=>b.onclick=()=>{const nn=db.noms.find(x=>x.id===b.dataset.sub),Q=nn?pfProgress(db.pf[nn.id]||{},nn,pfEmp(nn)):null;
     if(Q&&Q.pct<100)return alert(`ยังส่งขออนุมัติไม่ได้ — แฟ้ม Portfolio ต้องครบ 100% ก่อน (ตอนนี้ ${Q.pct}%)\n\nยังขาด:\n- ${Q.todo.map(x=>x[1]).join('\n- ')}\n\nกดปุ่ม 📁 แฟ้ม เพื่อกรอกให้ครบ`);
     if(confirm('ส่งขออนุมัติรายการนี้? (หลังส่งแล้วแก้ไขไม่ได้จนกว่าจะถูกส่งกลับ)'))run(b.dataset.sub,'submit','','ส่งขออนุมัติแล้ว')});
-  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{const r=prompt('อนุมัติรายการนี้ในขั้นปัจจุบัน\n\nใส่ความเห็น/คอมเมนต์ของผู้อนุมัติ (จำเป็น) แล้วกด ตกลง เพื่อยืนยันอนุมัติ — กด ยกเลิก เพื่อไม่อนุมัติ');if(r===null)return;if(!r.trim())return alert('กรุณาใส่ความเห็น/คอมเมนต์ก่อนอนุมัติ');run(b.dataset.ap,'approve',r.trim())});
-  $$('#v-noms [data-sal]').forEach(b=>b.onclick=()=>openSal(b.dataset.sal));
+  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{if(confirm('อนุมัติรายการนี้ในขั้นปัจจุบัน?'))run(b.dataset.ap,'approve','')});
   $$('#v-noms [data-rt]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ส่งกลับให้ผู้เสนอแก้ไข (จำเป็น)');if(r&&r.trim())run(b.dataset.rt,'return',r.trim())});
   $$('#v-noms [data-rj]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ไม่อนุมัติ (จำเป็น) — รายการจะเป็น "ไม่ผ่านการพิจารณา"');if(r&&r.trim())run(b.dataset.rj,'reject',r.trim())});
   $$('#v-noms [data-arch]').forEach(b=>b.onclick=async()=>{const [id,v]=b.dataset.arch.split('|'),s=new Set(db.archived||[]);v==='1'?s.add(id):s.delete(id);
@@ -1872,9 +1822,9 @@ function pfGuide(n,e,d){
     add('l712','ชั่วโมงการเรียนรู้ 70:20:10 (IDP)',`${fmt1(IA.tot)} ชม. · จริง ${Math.round(o)}:${Math.round(s)}:${Math.round(t)} (เป้า 70:20:10)`,IA.tot>=12&&(o+s)>=40?2:IA.tot>=12?1:0);
     if(t>60)plan.push(`เพิ่มการเรียนรู้จากการปฏิบัติงานจริง (OJL) และ Coaching/Mentoring ให้ใกล้สัดส่วน 70:20:10 — ตอนนี้การอบรมในห้องเรียนสูงถึง ${Math.round(t)}%`);
     if(IA.tot<12)plan.push(`ชั่วโมงการเรียนรู้รวม ${fmt1(IA.tot)} ชม. ยังไม่ถึงเป้าหมายขั้นต่ำ 12 ชม./ปี`)}}
-  /* 6 อายุงานในตำแหน่ง */
+  /* 6 อายุงานในระดับตำแหน่ง */
   const ps=posSince(e),yrs=ps.iso?(Date.now()-new Date(ps.iso).getTime())/31557600000:null,minT=minPosY(cfg);
-  add('ten','อายุงานในตำแหน่งปัจจุบัน',yrs==null||isNaN(yrs)?'ไม่มีข้อมูล':`${yrs.toFixed(1)} ปี (เกณฑ์ ≥ ${minT})`,yrs==null||isNaN(yrs)?null:yrs>=minT+1?2:yrs>=minT?1:0);
+  add('ten','อายุงานในระดับตำแหน่งปัจจุบัน',yrs==null||isNaN(yrs)?'ไม่มีข้อมูล':`${yrs.toFixed(1)} ปี (เกณฑ์ ≥ ${minT})`,yrs==null||isNaN(yrs)?null:yrs>=minT+1?2:yrs>=minT?1:0);
   /* 7 คุณสมบัติตามข้อกำหนดตำแหน่ง */
   const ck=(n.checks||[]);if(real&&ck.length){const r=ck.filter(Boolean).length/ck.length;add('qual','คุณสมบัติตามข้อกำหนดตำแหน่ง',`ผ่าน ${ck.filter(Boolean).length}/${ck.length} ข้อ`,r>=0.99?2:r>=0.6?1:0);if(r<0.99)plan.push('ปิดช่องว่างคุณสมบัติที่ยังไม่ผ่านตามข้อกำหนดของตำแหน่งที่เสนอ')}
   /* 8 ช่วงห่างระดับ */
@@ -2165,10 +2115,10 @@ function rPf(){
     if(!pfGet(PF.data,'form.mgrOpt'))return alert('กรุณาเลือก "ข้อเสนอแนะ" ก่อนส่งอนุมัติ');
     if(!(pfGet(PF.data,'form.mgrName')||'').trim())return alert('กรุณากรอก ลงชื่อผู้บังคับบัญชา ก่อนส่งอนุมัติ');
     if(!pfGet(PF.data,'form.mgrSig'))return alert('กรุณาลงลายเซ็นก่อนส่งอนุมัติ');
-    if(!(pfGet(PF.data,'form.mgrReason')||'').trim())return alert('กรุณากรอกเหตุผล/ความเห็น ก่อนส่งอนุมัติ');
+    if(!(pfGet(PF.data,'form.mgrReason')||'').trim()&&!confirm('ยังไม่ได้กรอกเหตุผล ต้องการส่งต่อเลยหรือไม่?'))return;
     if(!confirm('บันทึกความเห็นและส่งอนุมัติขั้นถัดไป? (ส่งแล้วแก้ไขความเห็นไม่ได้)'))return;
     const b=$('#pfSend');b.disabled=true;
-    try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve',(pfGet(PF.data,'form.mgrReason')||'').trim());alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
+    try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve','');alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
     catch(er){b.disabled=false;alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}};
   $('#pfPdf').onclick=()=>pdf($('#pfPdf'));if($('#pfPdf2'))$('#pfPdf2').onclick=()=>pdf($('#pfPdf2'));
   {const c0=pfCompleteness(PF.data,n,e),lk=pfGenLocked(n);['#pfPdf','#pfPdf2'].forEach(s=>{const b=$(s);if(b&&(lk||!c0.done)){b.disabled=true;b.style.opacity=.5;b.title=lk?PF_LOCK_MSG:pfGenTip(n,e,PF.data)}})}
@@ -2300,7 +2250,7 @@ function pfHtml(n,e,d,draft){
    <div class="nm"><div class="co">DEMCO PUBLIC COMPANY LIMITED · PROMOTION PORTFOLIO</div><h1>${esc(e.name)}</h1>
      <div class="gt">เสนอเลื่อนตำแหน่ง: ${esc(n.toPos||'-')}${n.toLevel!==''&&n.toLevel!=null?' (Level '+esc(n.toLevel)+')':''}</div>
      <div class="sb">ปัจจุบัน ${esc(e.pos||'-')} · Level ${esc(e.level??n.fromLevel)}</div></div>
-   <div class="mt"><b>รหัสพนักงาน</b> ${esc(e.id||n.empId)}<br><b>สังกัด</b> ${esc([e.group,e.line,e.dept].filter(Boolean).join(' › ')||'-')}${e.section?' / '+esc(e.section):''}<br><b>เริ่มงาน</b> ${esc(dt(e.start)||'-')} (${esc(ymd(e.start))})<br><b>อายุงานในตำแหน่ง</b> ${esc(posTen(e))}<br><b>วันที่เสนอ</b> ${esc(n.date?thDate(n.date):'-')}${edu?`<br><b>การศึกษา</b> ${esc(edu)}`:''}</div></div>
+   <div class="mt"><b>รหัสพนักงาน</b> ${esc(e.id||n.empId)}<br><b>สังกัด</b> ${esc([e.group,e.line,e.dept].filter(Boolean).join(' › ')||'-')}${e.section?' / '+esc(e.section):''}<br><b>เริ่มงาน</b> ${esc(dt(e.start)||'-')} (${esc(ymd(e.start))})<br><b>อายุงานในระดับตำแหน่ง</b> ${esc(posTen(e))}<br><b>วันที่เสนอ</b> ${esc(n.date?thDate(n.date):'-')}${edu?`<br><b>การศึกษา</b> ${esc(edu)}`:''}</div></div>
   <div class="ex"><div class="et">EXECUTIVE SUMMARY · เหตุผลและภาพรวมการเสนอ</div>
    <div class="eb">${esc(n.why||g('form.mgrReason')||'-')}${n.special?`\n<b style="color:#f3c04a">กรณีพิเศษ (ไม่ผ่านเกณฑ์เบื้องต้น):</b> ${esc(n.exc||'')}`:''}</div>
    <div class="ch">${aveGrade?`<span>เกรดเฉลี่ย <b>${aveGrade}</b></span>`:''}${R.total!=null?`<span>Competency <b>${R.total.toFixed(2)}</b>/5 · ${esc(R.band)}</span>`:''}${readyL?`<span>ความพร้อม: <b>${esc(readyL)}</b></span>`:''}${mgrL?`<span>ผู้บังคับบัญชา: <b>${esc(mgrL)}</b></span>`:''}${ach.length?`<span>ผลงาน <b>${ach.length}</b> รายการ</span>`:''}${TH.length?`<span>อบรม <b>${TH.length}</b> หลักสูตร · ${fmt1(trHours(TH))} ชม.</span>`:''}</div></div>
@@ -2690,7 +2640,7 @@ function rData(){
     <div><label>เกรดเฉลี่ยขั้นต่ำ (4.0 = A)</label><input id="cAvg" type="number" step="0.1" value="${c.minAvg}"></div>
     <div><label>เกรดต่ำสุดที่ยอมรับ</label><select id="cMin">${Object.entries(GP).map(([g,p])=>`<option value="${p}" ${p===c.minGrade?'selected':''}>${g} (${p})</option>`).join('')}</select></div>
     <div><label>จำนวนปีล่าสุดที่นับเกรด</label><select id="cYrs">${[1,2,3,4,5].map(n=>`<option ${n===c.gradeYears?'selected':''}>${n}</option>`).join('')}</select></div>
-    <div><label>อายุงานในตำแหน่งขั้นต่ำ (ปี) — ทุกระดับ ต่ำกว่า 2 ไม่ได้</label><input id="cTen" type="number" step="0.5" value="${c.minTenure}"></div>
+    <div><label>อายุงานในระดับตำแหน่งขั้นต่ำ (ปี) — ทุกระดับ ต่ำกว่า 2 ไม่ได้</label><input id="cTen" type="number" step="0.5" value="${c.minTenure}"></div>
     <div style="flex:0"><button class="btn pri" id="cSave">บันทึกเกณฑ์</button></div></div>
     <div class="hint" style="margin-top:8px">แปลงเกรด: A+ 4.3 · A 4.0 · A- 3.7 · B+ 3.3 · B 3.0 · B- 2.7 · C+ 2.3 · C 2.0 · D 1.0 — เกณฑ์เหล่านี้เป็นค่าเริ่มต้นสำหรับคัดกรอง ไม่ใช่ข้อสรุปของคณะกรรมการ</div></div>
   <div class="card"><h2>สำรองข้อมูล</h2><div class="row"><div style="flex:0"><button class="btn" id="bk">⬇ สำรองทั้งหมด (JSON)</button></div></div>
@@ -2771,5 +2721,3 @@ boot();
 </script>
 </body>
 </html>
-
-
