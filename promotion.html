@@ -185,7 +185,7 @@ db.sal=null;db.salErr='';let SAL_SHOW=false,SAL_Q='';
 async function salLoad(){db.sal=null;db.salErr='';if(!(CAN.manage&&CAN.all))return;
   try{const r=await sb.from('promo_salary').select('*').range(0,9999);if(r.error){db.salErr=r.error.message||String(r.error);return}db.sal={};(r.data||[]).forEach(x=>{db.sal[x.emp_id]=x})}catch(er){db.salErr=(er&&er.message)||String(er)}}
 const salNum=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/[,\s฿บาท]/g,''));return isNaN(n)?null:n};
-const salFmt=n=>n==null?'-':n.toLocaleString('th-TH',{minimumFractionDigits:0,maximumFractionDigits:2});
+const salMoney=n=>n==null?'-':n.toLocaleString('th-TH',{minimumFractionDigits:0,maximumFractionDigits:2});
 function salParse(buf){
   if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
   const wb=XLSX.read(buf,{type:'array',cellDates:false}),ws=wb.Sheets[wb.SheetNames[0]];
@@ -215,7 +215,7 @@ function salTbl(){
   const ids=Object.keys(db.sal),nm=new Map(db.emps.map(e=>[e.id,e])),q=SAL_Q.trim().toLowerCase();
   let list=ids.map(id=>{const e=nm.get(id)||{},s=db.sal[id],d=s.data||{};return{id,name:e.name||'(ไม่พบในรายชื่อพนักงาน)',dept:[e.dept,e.section].filter(Boolean).join(' / '),d,t:(d.salary||0)+(d.posAl||0)+(d.other||0),file:s.file,at:s.updated_at}}).sort((a,b)=>a.id.localeCompare(b.id));
   if(q)list=list.filter(x=>(x.id+' '+x.name+' '+x.dept).toLowerCase().includes(q));
-  const mk=n=>SAL_SHOW?salFmt(n):(n==null?'-':'••••••');
+  const mk=n=>SAL_SHOW?salMoney(n):(n==null?'-':'••••••');
   box.innerHTML=ids.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><input id="salq" placeholder="ค้นหา รหัส / ชื่อ / สังกัด" value="${esc(SAL_Q)}" style="max-width:260px"><button class="btn sm" id="salshow">${SAL_SHOW?'🙈 ซ่อนตัวเลข':'👁 แสดงตัวเลข'}</button><button class="btn sm bad" id="saldel">ลบข้อมูลเงินเดือนทั้งหมด</button><span class="hint">ทั้งหมด ${ids.length} คน${q?` · พบ ${list.length}`:''}${list.length>100?' · แสดง 100 แรก':''}</span></div>
     <div class="scroll"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>สังกัด</th><th style="text-align:right">เงินเดือน</th><th style="text-align:right">ค่าตำแหน่ง</th><th style="text-align:right">เงินเพิ่มอื่น ๆ</th><th style="text-align:right">รวม</th><th>วันที่มีผล</th></tr></thead><tbody>${list.slice(0,100).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.name)}</td><td>${esc(x.dept)}</td><td style="text-align:right">${mk(x.d.salary)}</td><td style="text-align:right">${mk(x.d.posAl)}</td><td style="text-align:right">${mk(x.d.other)}</td><td style="text-align:right"><b>${mk(x.t)}</b></td><td>${esc(x.d.eff||'-')}</td></tr>`).join('')||'<tr><td colspan="8" class="hint">ไม่พบรายการ</td></tr>'}</tbody></table></div>`:'';
   if($('#salq'))$('#salq').oninput=e=>{SAL_Q=e.target.value;const p=e.target.selectionStart;salTbl();const n=$('#salq');if(n){n.focus();n.setSelectionRange(p,p)}};
@@ -745,7 +745,7 @@ async function newPortfolioNom(empId){
   db.noms.push(rec);db.pf[rec.id]={};openPf(rec.id)}
 
 /* ============ แสดงผล ============ */
-const V={cur:'dash',emp:{q:'',lv:'',dept:'',only:'',sort:'id',dir:1,lim:100},nom:{q:'',st:'',ap:''}};
+const V={cur:'dash',emp:{q:'',lv:'',dept:'',only:'',sort:'id',dir:1,lim:100},nom:{q:'',st:'',g:'',l:'',d:'',s:''}};
 function show(v){if((v==='flow'||v==='mem'||v==='data')&&!FLOW.sup)v='dash';V.cur=v;$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+v));$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));render()}
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
 function render(){({dash:rDash,emps:rEmps,noms:rNoms,flow:rFlow,mem:rMem,pf:rPf,reqs:rReqs,data:rData})[V.cur]()}
@@ -1217,7 +1217,54 @@ const stepPos=n=>{const i=activeSteps().findIndex(s=>s.step_no===n.step);return 
 const stepName=n=>{const s=(db.steps||[]).find(x=>x.step_no===n.step);return s?s.name:''};
 function canAct(n){if(n.status!=='เสนอแล้ว'||!n.step)return false;if(FLOW.sup)return true;const e=empOf(n.empId);return !!e&&FLOW.mine.some(r=>r.step_no===n.step&&scopeMatchE(r.scope,e))}
 const myPending=()=>db.noms.filter(canAct);
-async function nomRpc(id,action,note){
+/* ===== Salary Structure เทียบ Level ใหม่ — แสดงเฉพาะขั้น CEO (ตารางเห็นได้เฉพาะ CEO / Super Admin ตาม RLS) ===== */
+let SAL=null;
+const isCeoStep=n=>{const s=(db.steps||[]).find(x=>x.step_no===n.step);return !!s&&/ceo/i.test(s.name||'')};
+async function loadSal(){if(SAL)return SAL;try{const r=await sb.from('promo_salary_structure').select('*').order('sort');SAL=r.error?[]:(r.data||[])}catch(_){SAL=[]}return SAL}
+const salFmt=v=>v==null?'-':Number(v).toLocaleString('th-TH',{maximumFractionDigits:0});
+function salTenure(e){
+  const now=new Date(),out={};
+  const gy=parseInt(e&&e.edu&&e.edu.year,10);
+  if(gy>2400){const y=(now.getFullYear()+543)-gy;if(y>=0)out.grad={y,label:`ปีจบการศึกษา พ.ศ. ${gy}`}}
+  const b=e&&e.birth?new Date(e.birth):null;
+  if(b&&!isNaN(b)){const d22=new Date(b);d22.setFullYear(d22.getFullYear()+22);const y=(now-d22)/(365.25*864e5);if(y>=0)out.a22={y,label:`อายุ 22 ปี (${d22.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})})`}}
+  return out}
+const salRate=(b,y)=>{const m=b.by_years||{},k=Math.min(40,Math.max(0,Math.floor(y)));return m[k]??m[String(k)]};
+let SALHIDE=true;   /* ค่าเริ่มต้น: ซ่อนตัวเลข (กดรูปดวงตาเพื่อแสดง) */
+const SAL_EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+SAL_EYEOFF='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+async function openSal(id){
+  const n=db.noms.find(x=>x.id===id),e=empOf(n.empId)||{};
+  const rows=await loadSal(),T=salTenure(e);
+  const M=v=>SALHIDE?'••••••':salFmt(v),num=s=>{const v=parseFloat(String(s||'').replace(/[^\d.]/g,''));return isNaN(v)||v<=0?null:v};
+  const tbl=(lv,title)=>{const bs=rows.filter(b=>b.level===+lv);if(lv===''||!bs.length)return `<div class="hint" style="margin:10px 0">${esc(title)}: ไม่มีข้อมูล</div>`;
+    return `<div style="margin:12px 0 4px"><b>${esc(title)}</b></div><div class="scroll"><table><thead><tr><th>Band</th><th>Base</th><th>Min</th><th>Midpoint</th><th>Max</th>${T.grad?`<th>ตามประสบการณ์<div class="hint">นับจากปีจบ (${Math.floor(T.grad.y)} ปี)</div></th>`:''}${T.a22?`<th>ตามประสบการณ์<div class="hint">นับจากอายุ 22 (${Math.floor(T.a22.y)} ปี)</div></th>`:''}</tr></thead><tbody>${bs.map(b=>`<tr><td><b>${esc(b.band)}</b></td><td>${M(b.base)}</td><td>${M(b.min)}</td><td>${M(b.mid)}</td><td>${M(b.max)}</td>${T.grad?`<td><b>${M(salRate(b,T.grad.y))}</b></td>`:''}${T.a22?`<td><b>${M(salRate(b,T.a22.y))}</b></td>`:''}</tr>`).join('')}</tbody></table></div>`};
+  /* เทียบเงินที่กรอกกับ Band ของ Level ใหม่ */
+  const cmp=()=>{const cur=num($('#salCur')&&$('#salCur').value),nw=num($('#salNew')&&$('#salNew').value);
+    if(!cur&&!nw)return '<div class="hint" style="margin-top:8px">กรอกเงินเดือนด้านบน เพื่อเทียบกับ Band ของ Level ใหม่</div>';
+    const bs=rows.filter(b=>b.level===+n.toLevel);
+    const pos=(v,b)=>b.min==null||b.max==null?'-':v<b.min?'<span style="color:var(--bad)">ต่ำกว่า Min</span>':v>b.max?'<span style="color:var(--bad)">สูงกว่า Max</span>':'<span style="color:var(--ok)">อยู่ในช่วง Min–Max</span>';
+    const pct=(a,b)=>b?((a/b-1)*100).toFixed(1)+'%':'-';
+    const one=(label,v)=>!v?'':`<div style="margin:12px 0 4px"><b>${label}: ${M(v)} บาท</b>${cur&&nw&&label.startsWith('เงินเดือนที่เสนอ')?` <span class="hint">· เพิ่มจากปัจจุบัน ${SALHIDE?'••••':pct(nw,cur)}</span>`:''}</div>${bs.length?`<div class="scroll"><table><thead><tr><th>Band (L${esc(n.toLevel)})</th><th>ตำแหน่งใน Band</th><th>Compa-ratio (÷ Midpoint)</th><th>Range penetration</th>${T.grad?'<th>เทียบอัตราประสบการณ์ (ปีจบ)</th>':''}${T.a22?'<th>เทียบอัตราประสบการณ์ (อายุ 22)</th>':''}</tr></thead><tbody>${bs.map(b=>{const rg=b.max-b.min,rp=rg>0?((v-b.min)/rg*100).toFixed(0)+'%':'-',cr=b.mid?(v/b.mid*100).toFixed(1)+'%':'-',g=T.grad&&salRate(b,T.grad.y),a=T.a22&&salRate(b,T.a22.y);
+      return `<tr><td><b>${esc(b.band)}</b></td><td>${pos(v,b)}</td><td>${SALHIDE?'•••':cr}</td><td>${SALHIDE?'•••':rp}</td>${T.grad?`<td>${SALHIDE?'•••':(g?pct(v,g):'-')}</td>`:''}${T.a22?`<td>${SALHIDE?'•••':(a?pct(v,a):'-')}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="hint">ไม่มี Band ของ Level ใหม่</div>'}`;
+    return one('เงินเดือนที่เสนอ',nw)+one('เงินเดือนปัจจุบัน',cur)};
+  const body=()=>`${rows.length?tbl(n.toLevel,'Level ใหม่ (L'+n.toLevel+')')+tbl(n.fromLevel,'Level ปัจจุบัน (L'+n.fromLevel+') เพื่อเทียบ')+`<div id="salCmp">${cmp()}</div>`+'<div class="hint" style="margin-top:8px">คอลัมน์ "ตามประสบการณ์" = อัตราเงินเดือนตามอายุงาน (ปี) ของ Band นั้น · ข้อมูลลับ เห็นเฉพาะผู้อนุมัติขั้น CEO · ตัวเลขที่กรอกไม่ถูกบันทึก</div>':'<div class="hint" style="color:var(--bad)">ไม่มีสิทธิ์ดูข้อมูล หรือยังไม่ได้ติดตั้งตาราง (รัน supabase_salary_structure_PRIVATE.sql ใน Supabase)</div>'}`;
+  modal(`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="margin:0;font-size:19px">💰 Salary Structure เทียบ Level ใหม่</h2><div class="hint">${esc(n.empId)} ${esc(e.name||'')} · ${esc(n.fromPos||'')} (L${n.fromLevel}) → <b>${esc(n.toPos||'')}${n.toLevel===''?'':' (L'+n.toLevel+')'}</b></div></div>
+      <div style="display:flex;gap:6px"><button class="btn sm" id="salEye" title="ซ่อน/แสดงตัวเลข" style="display:flex;align-items:center;gap:6px"></button><button class="btn sm" onclick="closeModal()">✕</button></div></div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line);margin:10px 0;padding:10px 12px"><b>อายุงาน (ประสบการณ์)</b>
+      ${T.grad?`<div>นับจาก${esc(T.grad.label)} → <b>${Math.floor(T.grad.y)} ปี</b></div>`:'<div class="hint">ไม่มีข้อมูลปีจบการศึกษา</div>'}
+      ${T.a22?`<div>นับจาก${esc(T.a22.label)} → <b>${T.a22.y.toFixed(1)} ปี</b></div>`:'<div class="hint">ไม่มีข้อมูลวันเกิด</div>'}</div>
+    <div class="row"><div><label>เงินเดือนปัจจุบัน (บาท)</label><input id="salCur" inputmode="numeric" autocomplete="off" placeholder="กรอกตัวเลข"></div><div style="flex:.6"><label>% ปรับเงิน</label><input id="salPct" inputmode="decimal" autocomplete="off" placeholder="เช่น 8"></div><div><label>เงินเดือนใหม่ (บาท) <span class="hint">คำนวณอัตโนมัติ / กรอกเองได้</span></label><input id="salNew" inputmode="numeric" autocomplete="off" placeholder="อัตโนมัติจาก % ปรับ"></div></div>
+    <div id="salBody">${body()}</div>`);
+  const sync=()=>{const eye=$('#salEye');eye.innerHTML=(SALHIDE?SAL_EYEOFF+' แสดง':SAL_EYE+' ซ่อน');['#salNew','#salCur'].forEach(s=>{const i=$(s);i.style.webkitTextSecurity=SALHIDE?'disc':'none';i.style.textSecurity=SALHIDE?'disc':'none'})};
+  const refresh=()=>{$('#salBody').innerHTML=body();sync()};
+  $('#salEye').onclick=()=>{SALHIDE=!SALHIDE;refresh()};
+  const calc=id=>{const c=num($('#salCur').value),p=parseFloat($('#salPct').value),nw=num($('#salNew').value);
+    if(id==='salNew'){if(c&&nw)$('#salPct').value=String(+((nw/c-1)*100).toFixed(2))}
+    else if(c&&!isNaN(p))$('#salNew').value=String(Math.round(c*(1+p/100)));
+    if($('#salCmp'))$('#salCmp').innerHTML=cmp()};
+  [['#salCur',/[^\d.]/g],['#salPct',/[^\d.\-]/g],['#salNew',/[^\d.]/g]].forEach(([s,re])=>$(s).oninput=e=>{e.target.value=e.target.value.replace(re,'');calc(e.target.id)});  sync();
+}async function nomRpc(id,action,note){
   /* ต้องกรอกแฟ้ม Portfolio ครบ 100% ก่อนส่งขออนุมัติ และก่อนอนุมัติทุกขั้น (ส่งกลับ/ไม่อนุมัติทำได้เสมอ) */
   if(action==='submit'||action==='approve'){const nn=db.noms.find(x=>x.id===id),dd0=(typeof PF!=='undefined'&&PF&&PF.nomId===id&&PF.data)||db.pf[id]||{},cp=pfCompleteness(dd0,nn,nn?empOf(nn.empId):null);
     if(!cp.done)throw new Error('แฟ้ม Portfolio ยังไม่ครบ 100% จึง'+(action==='submit'?'ส่งขออนุมัติ':'อนุมัติ')+'ไม่ได้ — ยังขาด: '+cp.miss.join(' · '));
@@ -1336,15 +1383,14 @@ function rNoms(){
   const el=$('#v-noms'),f=V.nom;
   if(!db.emps.length){el.innerHTML=needData();return}
   db.archived=db.archived||new Set();
-  let a=db.noms.filter(n=>(f.st==='__arch'?db.archived.has(n.id):!db.archived.has(n.id))&&(!f.st||f.st==='__arch'||(f.st==='__mine'?canAct(n):f.st==='__pf'?(pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct<100&&!['ยกเลิก','ไม่ผ่านการพิจารณา'].includes(n.status)):n.status===f.st))&&(!f.q||(n.empId+' '+(empOf(n.empId)?.name||'')).toLowerCase().includes(f.q.toLowerCase()))&&(!f.ap||(n.status==='เสนอแล้ว'&&String(n.step)===f.ap)));
+  let a=db.noms.filter(n=>(f.st==='__arch'?db.archived.has(n.id):!db.archived.has(n.id))&&(!f.st||f.st==='__arch'||(f.st==='__mine'?canAct(n):f.st.startsWith('__step:')?(n.status==='เสนอแล้ว'&&String(n.step)===f.st.slice(7)):f.st==='__pf'?(pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct<100&&!['ยกเลิก','ไม่ผ่านการพิจารณา'].includes(n.status)):n.status===f.st))&&(!f.q||(n.empId+' '+(empOf(n.empId)?.name||'')+' '+[n.empId,(empOf(n.empId)||{}).group,(empOf(n.empId)||{}).line,(empOf(n.empId)||{}).dept,(empOf(n.empId)||{}).section].join(' ')).toLowerCase().includes(f.q.toLowerCase()))&&(!f.g||(empOf(n.empId)||{}).group===f.g)&&(!f.l||(empOf(n.empId)||{}).line===f.l)&&(!f.d||(empOf(n.empId)||{}).dept===f.d)&&(!f.s||(empOf(n.empId)||{}).section===f.s));
   a=a.slice().sort((x,y)=>y.at.localeCompare(x.at));
-  /* ตัวกรอง "ค้างที่ขั้นไหน": รายการสถานะ เสนอแล้ว ที่รออนุมัติอยู่ที่ขั้นนั้น (ไม่รวม Archived) พร้อมจำนวน */
-  const apOpts=activeSteps().map(s=>{const c=db.noms.filter(n=>!db.archived.has(n.id)&&n.status==='เสนอแล้ว'&&n.step===s.step_no).length;return `<option value="${s.step_no}" ${String(s.step_no)===f.ap?'selected':''}>${esc(s.name)} (${c})</option>`}).join('');
+  const orgOpt=(k,cur,label)=>`<div><label>${label}</label><select data-norg="${k}"><option value="">ทั้งหมด</option>${[...new Set(db.noms.map(n=>(empOf(n.empId)||{})[{g:'group',l:'line',d:'dept',s:'section'}[k]]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'th')).map(v=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)}</option>`).join('')}</select></div>`;
   const total=activeSteps().length,mineN=myPending().length;
   el.innerHTML=`<div class="card"><div class="row noprint"><div style="flex:2"><label>ค้นหา (รหัส / ชื่อ)</label><input id="nq" type="search" value="${esc(f.q)}"></div>
-    <div><label>สถานะ</label><select id="nst"><option value="">ทั้งหมด</option><option value="__pf" ${f.st==='__pf'?'selected':''}>📁 แฟ้มยังไม่ครบ</option><option value="__mine" ${f.st==='__mine'?'selected':''}>⏳ รออนุมัติของฉัน (${mineN})</option><option value="__arch" ${f.st==='__arch'?'selected':''}>📦 Archived (${db.archived.size})</option>${STATUS.map(s=>`<option ${s===f.st?'selected':''}>${s}</option>`).join('')}</select></div>
-    <div><label>ค้างที่ผู้อนุมัติขั้น</label><select id="nap"><option value="">ทั้งหมด</option>${apOpts}</select></div>
+    <div><label>สถานะ</label><select id="nst"><option value="">ทั้งหมด</option><option value="__pf" ${f.st==='__pf'?'selected':''}>📁 แฟ้มยังไม่ครบ</option><option value="__mine" ${f.st==='__mine'?'selected':''}>⏳ รออนุมัติของฉัน (${mineN})</option>${activeSteps().map((s,i)=>{const v='__step:'+s.step_no,c=db.noms.filter(n=>!db.archived.has(n.id)&&n.status==='เสนอแล้ว'&&n.step===s.step_no).length;return `<option value="${esc(v)}" ${f.st===v?'selected':''}>🔎 รอที่ขั้น ${i+1} ${esc(s.name||'')} (${c})</option>`}).join('')}<option value="__arch" ${f.st==='__arch'?'selected':''}>📦 Archived (${db.archived.size})</option>${STATUS.map(s=>`<option ${s===f.st?'selected':''}>${s}</option>`).join('')}</select></div>
     <div style="flex:0"><button class="btn pri" id="nx">⬇ ส่งออก Excel</button></div><div style="flex:0"><button class="btn" onclick="window.print()">🖨 พิมพ์</button></div></div>
+    <div class="row noprint" style="margin-top:8px">${orgOpt('g',f.g,'กลุ่มงาน')}${orgOpt('l',f.l,'สายงาน')}${orgOpt('d',f.d,'ฝ่าย')}${orgOpt('s',f.s,'แผนก')}${(f.g||f.l||f.d||f.s)?'<div style="flex:0;align-self:flex-end"><button class="btn sm" id="norgClr">ล้างตัวกรอง</button></div>':''}</div>
     ${mineN?`<div class="hint" style="margin:10px 0;color:var(--warn)"><b>มี ${mineN} รายการรอคุณอนุมัติ</b></div>`:''}
     <div class="hint" style="margin:10px 0">${a.length} รายการ · เริ่มเสนอชื่อได้ที่เมนู "รายชื่อพนักงาน" ปุ่ม ＋ เสนอชื่อ แล้วกด "ส่งขออนุมัติ" ${FLOW.ready?'':'<span style="color:var(--bad)">· ยังไม่ได้รัน supabase_update_hub51.sql (Flow อนุมัติยังไม่เปิดใช้)</span>'}</div>
     ${approvalStatsHtml()}
@@ -1356,23 +1402,18 @@ function rNoms(){
       <td>${nomTypeTag(n)}<div style="margin-top:3px"><span class="tag ${STCLS[n.status]}">${esc(n.status)}</span></div>${n.status==='เสนอแล้ว'||n.status==='ผ่านการพิจารณา'?nomFlowHtml(n,e):''}${n.special&&n.exc?`<div class="hint" title="${esc(n.exc)}">เหตุผลกรณีพิเศษ: ${esc(cTrunc(n.exc,50))}</div>`:''}${n.note?`<div class="hint">${esc(n.note)}</div>`:''}</td>
       <td class="noprint" style="white-space:nowrap">
         ${n.status==='ร่าง'&&CAN.nom?`${(()=>{const Q=pfProgress(db.pf[n.id]||{},n,pfEmp(n));return `<button class="btn sm pri" data-sub="${esc(n.id)}" ${Q.pct<100?`style="opacity:.5" title="แฟ้มยังไม่ครบ 100% (${Q.pct}%) — ส่งขออนุมัติไม่ได้"`:''}>ส่งขออนุมัติ${Q.pct<100?` (${Q.pct}%)`:''}</button>`})()} ${n.portfolioOnly?'':`<button class="btn sm" data-e="${esc(n.id)}">แก้ไข</button>`} <button class="btn sm bad" data-x="${esc(n.id)}">ลบ</button> `:''}
-        ${act?`${mgrMode(n)&&!FLOW.sup?`<button class="btn sm pri" data-pfo="${esc(n.id)}" title="ผู้อนุมัติขั้นที่ 1: เปิดแฟ้ม กรอกส่วนที่ 7 และลงลายเซ็น แล้วกด ส่งอนุมัติขั้นถัดไป">✍ ลงนามพิจารณา (ส่วนที่ 7)</button>`:`<button class="btn sm ok" data-ap="${esc(n.id)}">✓ อนุมัติ</button>`} <button class="btn sm" data-rt="${esc(n.id)}">↩ ส่งกลับ</button> <button class="btn sm bad" data-rj="${esc(n.id)}">✕ ไม่อนุมัติ</button> `:''}
+        ${act?`${mgrMode(n)&&!FLOW.sup?`<button class="btn sm pri" data-pfo="${esc(n.id)}" title="ผู้อนุมัติขั้นที่ 1: เปิดแฟ้ม กรอกส่วนที่ 7 และลงลายเซ็น แล้วกด ส่งอนุมัติขั้นถัดไป">✍ ลงนามพิจารณา (ส่วนที่ 7)</button>`:`<button class="btn sm ok" data-ap="${esc(n.id)}">✓ อนุมัติ</button>`} <button class="btn sm" data-rt="${esc(n.id)}">↩ ส่งกลับ</button> <button class="btn sm bad" data-rj="${esc(n.id)}">✕ ไม่อนุมัติ</button> ${isCeoStep(n)?`<button class="btn sm pri" data-sal="${esc(n.id)}">💰 Salary Structure</button> `:''}`:''}
         ${nomClosed(n)&&CAN.nom?`<button class="btn sm pri" data-reopen="${esc(n.id)}">↻ เปิดใหม่</button> <button class="btn sm bad" data-x="${esc(n.id)}" title="ลบรายการนี้ถาวร">ลบ</button> `:''}${((n.status==='เสนอแล้ว'||n.status==='ร่าง')&&CAN.nom)||(n.status==='ผ่านการพิจารณา'&&FLOW.sup)?`<button class="btn sm" data-cx="${esc(n.id)}" title="ยกเลิกรายการเสนอชื่อนี้">ยกเลิก</button> `:''}${(CAN.manage||FLOW.sup)&&!['ร่าง','เสนอแล้ว'].includes(n.status)?`<button class="btn sm" data-arch="${esc(n.id)}|${db.archived.has(n.id)?0:1}" title="${db.archived.has(n.id)?'นำกลับมาแสดงในรายการปกติ':'เก็บเข้า Archive (ซ่อนจากรายการปกติ ดูได้ที่ตัวกรอง สถานะ › Archived)'}">${db.archived.has(n.id)?'↩ นำออกจาก Archive':'📦 Archive'}</button> `:''}
         <button class="btn sm" data-pfo="${esc(n.id)}" title="แฟ้ม Promotion Portfolio: แบบฟอร์ม · Competency · Checklist หลักฐาน">📁 แฟ้ม</button> <button class="btn sm" data-lg="${esc(n.id)}">ประวัติ</button></td></tr>`}).join('')||'<tr><td colspan="11" class="hint">ยังไม่มีรายการ</td></tr>'}</tbody></table></div></div>`;
-  $('#nq').oninput=e=>{f.q=e.target.value;rNoms();$('#nq').focus();$('#nq').setSelectionRange(f.q.length,f.q.length)};$('#nst').onchange=e=>{f.st=e.target.value;rNoms()};$('#nap').onchange=e=>{f.ap=e.target.value;rNoms()};
+  $('#nq').oninput=e=>{f.q=e.target.value;rNoms();$('#nq').focus();$('#nq').setSelectionRange(f.q.length,f.q.length)};$('#nst').onchange=e=>{f.st=e.target.value;rNoms()};$$('#v-noms [data-norg]').forEach(s=>s.onchange=e=>{f[s.dataset.norg]=e.target.value;rNoms()});if($('#norgClr'))$('#norgClr').onclick=()=>{f.g=f.l=f.d=f.s='';rNoms()};
   $('#nx').onclick=exportNoms;
   const run=async(id,action,note,msg)=>{try{await nomRpc(id,action,note);if(msg)alert(msg);rNoms()}catch(er){alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}};
   $$('#v-noms [data-e]').forEach(b=>b.onclick=()=>{const n=db.noms.find(x=>x.id===b.dataset.e);openNom(n.empId,n.id)});
   $$('#v-noms [data-sub]').forEach(b=>b.onclick=()=>{const nn=db.noms.find(x=>x.id===b.dataset.sub),Q=nn?pfProgress(db.pf[nn.id]||{},nn,pfEmp(nn)):null;
     if(Q&&Q.pct<100)return alert(`ยังส่งขออนุมัติไม่ได้ — แฟ้ม Portfolio ต้องครบ 100% ก่อน (ตอนนี้ ${Q.pct}%)\n\nยังขาด:\n- ${Q.todo.map(x=>x[1]).join('\n- ')}\n\nกดปุ่ม 📁 แฟ้ม เพื่อกรอกให้ครบ`);
     if(confirm('ส่งขออนุมัติรายการนี้? (หลังส่งแล้วแก้ไขไม่ได้จนกว่าจะถูกส่งกลับ)'))run(b.dataset.sub,'submit','','ส่งขออนุมัติแล้ว')});
-  /* กดอนุมัติ → หน้าต่างให้พิมพ์ข้อความ/ความเห็นก่อน (ไม่บังคับ) แล้วบันทึกลงประวัติการอนุมัติ (p_note) */
-  const askApproveNote=n=>new Promise(res=>{const e=empOf(n.empId)||{},st=activeSteps().find(s=>s.step_no===n.step);
-    modal(`<h2 style="margin:0 0 6px;font-size:19px">✓ อนุมัติรายการนี้</h2><div class="hint" style="margin-bottom:10px"><b>${esc(e.name||n.empId)}</b> ${esc(n.empId)} · ${esc(n.fromPos||'')}${n.toPos&&n.toPos!=='-ไม่มี-'?' → '+esc(n.toPos):''}<br>ขั้น: ${esc(st?st.name:'')}</div>
-      <label>ข้อความ / ความเห็นประกอบการอนุมัติ (ไม่บังคับ — บันทึกในประวัติการอนุมัติ)</label><textarea id="apNote" rows="4" style="width:100%" placeholder="เช่น เห็นควรอนุมัติ เนื่องจาก…"></textarea>
-      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="apNo">ยกเลิก</button><button class="btn pri" id="apOk">✓ ยืนยันอนุมัติ</button></div>`);
-    $('#apNote').focus();$('#apNo').onclick=()=>{closeModal();res(null)};$('#apOk').onclick=()=>{const v=$('#apNote').value.trim();closeModal();res(v)}});
-  $$('#v-noms [data-ap]').forEach(b=>b.onclick=async()=>{const n=db.noms.find(x=>x.id===b.dataset.ap);if(!n)return;const note=await askApproveNote(n);if(note===null)return;run(n.id,'approve',note)});
+  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{const r=prompt('อนุมัติรายการนี้ในขั้นปัจจุบัน\n\nใส่ความเห็น/คอมเมนต์ของผู้อนุมัติ (จำเป็น) แล้วกด ตกลง เพื่อยืนยันอนุมัติ — กด ยกเลิก เพื่อไม่อนุมัติ');if(r===null)return;if(!r.trim())return alert('กรุณาใส่ความเห็น/คอมเมนต์ก่อนอนุมัติ');run(b.dataset.ap,'approve',r.trim())});
+  $$('#v-noms [data-sal]').forEach(b=>b.onclick=()=>openSal(b.dataset.sal));
   $$('#v-noms [data-rt]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ส่งกลับให้ผู้เสนอแก้ไข (จำเป็น)');if(r&&r.trim())run(b.dataset.rt,'return',r.trim())});
   $$('#v-noms [data-rj]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ไม่อนุมัติ (จำเป็น) — รายการจะเป็น "ไม่ผ่านการพิจารณา"');if(r&&r.trim())run(b.dataset.rj,'reject',r.trim())});
   $$('#v-noms [data-arch]').forEach(b=>b.onclick=async()=>{const [id,v]=b.dataset.arch.split('|'),s=new Set(db.archived||[]);v==='1'?s.add(id):s.delete(id);
@@ -2170,10 +2211,10 @@ function rPf(){
     if(!pfGet(PF.data,'form.mgrOpt'))return alert('กรุณาเลือก "ข้อเสนอแนะ" ก่อนส่งอนุมัติ');
     if(!(pfGet(PF.data,'form.mgrName')||'').trim())return alert('กรุณากรอก ลงชื่อผู้บังคับบัญชา ก่อนส่งอนุมัติ');
     if(!pfGet(PF.data,'form.mgrSig'))return alert('กรุณาลงลายเซ็นก่อนส่งอนุมัติ');
-    if(!(pfGet(PF.data,'form.mgrReason')||'').trim()&&!confirm('ยังไม่ได้กรอกเหตุผล ต้องการส่งต่อเลยหรือไม่?'))return;
+    if(!(pfGet(PF.data,'form.mgrReason')||'').trim())return alert('กรุณากรอกเหตุผล/ความเห็น ก่อนส่งอนุมัติ');
     if(!confirm('บันทึกความเห็นและส่งอนุมัติขั้นถัดไป? (ส่งแล้วแก้ไขความเห็นไม่ได้)'))return;
     const b=$('#pfSend');b.disabled=true;
-    try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve','');alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
+    try{await flush();await pfSave();if(PF.state.startsWith('บันทึกไม่สำเร็จ'))throw new Error(PF.state);await nomRpc(n.id,'approve',(pfGet(PF.data,'form.mgrReason')||'').trim());alert('ส่งอนุมัติขั้นถัดไปแล้ว');show('noms')}
     catch(er){b.disabled=false;alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}};
   $('#pfPdf').onclick=()=>pdf($('#pfPdf'));if($('#pfPdf2'))$('#pfPdf2').onclick=()=>pdf($('#pfPdf2'));
   {const c0=pfCompleteness(PF.data,n,e),lk=pfGenLocked(n);['#pfPdf','#pfPdf2'].forEach(s=>{const b=$(s);if(b&&(lk||!c0.done)){b.disabled=true;b.style.opacity=.5;b.title=lk?PF_LOCK_MSG:pfGenTip(n,e,PF.data)}})}
@@ -2786,3 +2827,5 @@ boot();
 </script>
 </body>
 </html>
+
+
