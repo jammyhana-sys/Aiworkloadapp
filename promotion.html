@@ -1274,17 +1274,20 @@ async function openSal(id){
     <div class="card" style="box-shadow:none;border:1px solid var(--line);margin:10px 0;padding:10px 12px"><b>อายุงาน (ประสบการณ์)</b>
       ${T.grad?`<div>นับจาก${esc(T.grad.label)} → <b>${Math.floor(T.grad.y)} ปี</b></div>`:'<div class="hint">ไม่มีข้อมูลปีจบการศึกษา</div>'}
       ${T.a22?`<div>นับจาก${esc(T.a22.label)} → <b>${T.a22.y.toFixed(1)} ปี</b></div>`:'<div class="hint">ไม่มีข้อมูลวันเกิด</div>'}</div>
-    <div class="row"><div><label>เงินเดือนปัจจุบัน (บาท) ${imp&&imp.salary!=null?`<span class="hint">ดึงจากข้อมูลที่นำเข้า${imp.eff?' · มีผล '+esc(imp.eff):''}</span>`:''}</label><input id="salCur" inputmode="numeric" autocomplete="off" placeholder="กรอกตัวเลข" value="${sv?Math.round(sv.cur):imp&&imp.salary!=null?Math.round(imp.salary):''}"></div><div style="flex:.6"><label>% ปรับเงิน</label><input id="salPct" inputmode="decimal" autocomplete="off" placeholder="เช่น 8" value="${sv&&sv.pct!=null?sv.pct:''}"></div><div><label>เงินเดือนใหม่ (บาท) <span class="hint">คำนวณอัตโนมัติ / กรอกเองได้</span></label><input id="salNew" inputmode="numeric" autocomplete="off" placeholder="อัตโนมัติจาก % ปรับ" value="${sv?Math.round(sv.new):''}"></div></div>
+    <div class="row"><div><label>เงินเดือนปัจจุบัน (บาท) ${imp&&imp.salary!=null?`<span class="hint">ดึงจากข้อมูลที่นำเข้า${imp.eff?' · มีผล '+esc(imp.eff):''}</span>`:''}</label><input id="salCur" inputmode="numeric" autocomplete="off" placeholder="กรอกตัวเลข" value="${sv?Math.round(sv.cur):imp&&imp.salary!=null?Math.round(imp.salary):''}"></div><div style="flex:.6"><label>% ปรับเงิน</label><input id="salPct" inputmode="decimal" autocomplete="off" placeholder="เช่น 8" value="${sv&&sv.pct!=null?sv.pct:''}"></div><div><label>ปรับ / จำนวนเงิน (บาท)</label><input id="salAmt" inputmode="numeric" autocomplete="off" placeholder="เช่น 2000" value="${sv?Math.round(sv.new-sv.cur):''}"></div><div><label>เงินเดือนใหม่ (บาท) <span class="hint">คำนวณอัตโนมัติ / กรอกเองได้</span></label><input id="salNew" inputmode="numeric" autocomplete="off" placeholder="อัตโนมัติจาก % ปรับ" value="${sv?Math.round(sv.new):''}"></div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><button class="btn pri" id="salSave">💾 บันทึกการปรับเงินเดือน</button>${sv?'<button class="btn sm bad" id="salClr">ลบที่บันทึกไว้</button>':''}<span id="salSaveMsg" class="hint">${sv?`บันทึกไว้แล้ว · ${esc(fmtAt?fmtAt(sv.updated_at):sv.updated_at)}`:'ยังไม่ได้บันทึก — ยอดจะถูกนับเข้า "งบปรับเงินเดือนรวม" เมื่อกดบันทึก'}</span></div>
     <div id="salBody">${body()}</div>`);
-  const sync=()=>{const eye=$('#salEye');eye.innerHTML=(SALHIDE?SAL_EYEOFF+' แสดง':SAL_EYE+' ซ่อน');['#salNew','#salCur'].forEach(s=>{const i=$(s);i.style.webkitTextSecurity=SALHIDE?'disc':'none';i.style.textSecurity=SALHIDE?'disc':'none'})};
+  const sync=()=>{const eye=$('#salEye');eye.innerHTML=(SALHIDE?SAL_EYEOFF+' แสดง':SAL_EYE+' ซ่อน');['#salNew','#salCur','#salAmt'].forEach(s=>{const i=$(s);i.style.webkitTextSecurity=SALHIDE?'disc':'none';i.style.textSecurity=SALHIDE?'disc':'none'})};
   const refresh=()=>{$('#salBody').innerHTML=body();sync()};
   $('#salEye').onclick=()=>{SALHIDE=!SALHIDE;refresh()};
-  const calc=id=>{const c=num($('#salCur').value),p=parseFloat($('#salPct').value),nw=num($('#salNew').value);
-    if(id==='salNew'){if(c&&nw)$('#salPct').value=String(+((nw/c-1)*100).toFixed(2))}
-    else if(c&&!isNaN(p))$('#salNew').value=String(Math.round(c*(1+p/100)));
+  const calc=id=>{const c=num($('#salCur').value),p=parseFloat($('#salPct').value),am=num($('#salAmt').value),nw=num($('#salNew').value);
+    /* แก้ช่องไหน คำนวณช่องที่เหลือให้สอดคล้องกัน: % ↔ จำนวนเงิน ↔ เงินเดือนใหม่ */
+    if(id==='salNew'){if(c&&nw){$('#salPct').value=String(+((nw/c-1)*100).toFixed(2));$('#salAmt').value=String(Math.round(nw-c))}else{$('#salPct').value='';$('#salAmt').value=''}}
+    else if(id==='salAmt'){if(c&&am!=null&&$('#salAmt').value!==''){$('#salNew').value=String(Math.round(c+am));$('#salPct').value=String(+((am/c)*100).toFixed(2))}}
+    else if(c&&!isNaN(p)){const nn=Math.round(c*(1+p/100));$('#salNew').value=String(nn);$('#salAmt').value=String(nn-Math.round(c))}
+    else if(id==='salCur'&&c&&nw){$('#salPct').value=String(+((nw/c-1)*100).toFixed(2));$('#salAmt').value=String(Math.round(nw-c))}
     if($('#salCmp'))$('#salCmp').innerHTML=cmp()};
-  [['#salCur',/[^\d.]/g],['#salPct',/[^\d.\-]/g],['#salNew',/[^\d.]/g]].forEach(([s,re])=>$(s).oninput=e=>{e.target.value=e.target.value.replace(re,'');calc(e.target.id)});  refresh();
+  [['#salCur',/[^\d.]/g],['#salPct',/[^\d.\-]/g],['#salAmt',/[^\d.]/g],['#salNew',/[^\d.]/g]].forEach(([s,re])=>$(s).oninput=e=>{e.target.value=e.target.value.replace(re,'');calc(e.target.id)});  refresh();
   const sm=$('#salSaveMsg');
   $('#salSave').onclick=async()=>{const c=num($('#salCur').value),nw=num($('#salNew').value),pc=parseFloat($('#salPct').value);
     if(!c||!nw)return alert('กรุณากรอกเงินเดือนปัจจุบันและเงินเดือนใหม่ (หรือ % ปรับเงิน) ก่อนบันทึก');
@@ -1314,13 +1317,29 @@ async function openSal(id){
   await loadLogs();updateInbox(false);
 }
 const ACT_TH={skip:'ข้ามขั้น (ไม่มีผู้อนุมัติ)',reopen:'เปิดรายการอีกครั้ง',submit:'ส่งขออนุมัติ',approve:'อนุมัติ',reject:'ไม่อนุมัติ',return:'ส่งกลับแก้ไข'};
+/* ===== แนบภาพประกอบความเห็นตอนอนุมัติ (ย่อเป็น JPEG ≤1280px เก็บตาราง promo_nom_attach สูงสุด 3 ภาพ) ===== */
+const imgToJpeg=f=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.75))};im.onerror=()=>no(new Error('อ่านรูปไม่สำเร็จ (ใช้ไฟล์ภาพ JPG/PNG)'));im.src=fr.result};fr.onerror=()=>no(new Error('อ่านไฟล์ไม่สำเร็จ'));fr.readAsDataURL(f)});
+function showImgBig(src){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';o.innerHTML=`<img src="${src}" style="max-width:100%;max-height:100%;border-radius:8px;background:#fff">`;o.onclick=()=>o.remove();document.body.appendChild(o)}
+function askApprove(n){return new Promise(res=>{const e=empOf(n.empId)||{},st=activeSteps().find(x=>x.step_no===n.step);let imgs=[];
+  modal(`<h2 style="margin:0 0 6px;font-size:19px">✓ อนุมัติรายการนี้</h2><div class="hint" style="margin-bottom:10px"><b>${esc(e.name||n.empId)}</b> ${esc(n.empId)} · ${esc(n.fromPos||'')}${n.toPos&&n.toPos!=='-ไม่มี-'?' → '+esc(n.toPos):''}<br>ขั้น: ${esc(st?st.name:'')}</div>
+    <label>ความเห็น / คอมเมนต์ของผู้อนุมัติ (จำเป็น)</label><textarea id="apNote" rows="4" style="width:100%" placeholder="เช่น เห็นควรอนุมัติ เนื่องจาก…"></textarea>
+    <label style="margin-top:8px;display:block">แนบภาพประกอบ (ไม่บังคับ · สูงสุด 3 ภาพ)</label><input type="file" id="apFile" accept="image/*" multiple><div id="apImgs"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="apNo">ยกเลิก</button><button class="btn pri" id="apOk">✓ ยืนยันอนุมัติ</button></div>`);
+  const draw=()=>{$('#apImgs').innerHTML=imgs.map((d,i)=>`<span style="position:relative;display:inline-block;margin:6px 6px 0 0"><img src="${d.url}" style="height:80px;border-radius:8px;border:1px solid var(--line)"><button class="btn sm bad" data-rm="${i}" style="position:absolute;top:-6px;right:-6px;padding:0 6px">✕</button></span>`).join('');$$('#apImgs [data-rm]').forEach(b=>b.onclick=()=>{imgs.splice(+b.dataset.rm,1);draw()})};
+  $('#apFile').onchange=async ev=>{for(const f of [...ev.target.files]){if(imgs.length>=3){alert('แนบได้สูงสุด 3 ภาพ');break}try{imgs.push({url:await imgToJpeg(f),name:f.name})}catch(er){alert(errTxt(er))}}ev.target.value='';draw()};
+  $('#apNote').focus();$('#apNo').onclick=()=>{closeModal();res(null)};
+  $('#apOk').onclick=()=>{const v=$('#apNote').value.trim();if(!v)return alert('กรุณาใส่ความเห็น/คอมเมนต์ก่อนอนุมัติ');closeModal();res({note:v,imgs})}})}
 async function openNomLog(id){
   const n=db.noms.find(x=>x.id===id),e=empOf(n.empId)||{};
   const r=await sb.from('promo_nom_log').select('*').eq('nom_id',id).order('id');
   const rows=r.error?[]:(r.data||[]);
+  let ATT=[];try{const q=await sb.from('promo_nom_attach').select('id,step_no,action,by_emp,name,data,at').eq('nom_id',id).order('id');if(!q.error)ATT=q.data||[]}catch(_){}
+  const attOf=x=>ATT.map((a,i)=>[a,i]).filter(([a])=>a.step_no===x.step_no&&a.by_emp===x.by_emp&&a.action===x.action&&Math.abs(new Date(a.at)-new Date(x.at))<180000).map(([a,i])=>`<img src="${a.data}" data-att="${i}" title="${esc(a.name||'')}" style="height:46px;border-radius:6px;border:1px solid var(--line);margin:3px 3px 0 0;cursor:zoom-in">`).join('');
+
   modal(`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="margin:0;font-size:19px">ประวัติการอนุมัติ</h2><div class="hint">${esc(n.empId)} ${esc(e.name||'')} → ${esc(n.toPos)}${n.toLevel===''?'':' (L'+n.toLevel+')'} · สถานะ ${esc(n.status)}${n.status==='เสนอแล้ว'?` · รอขั้นที่ ${stepPos(n)} ${esc(stepName(n))}`:''}</div></div><button class="btn sm" onclick="closeModal()">✕</button></div>
     ${(()=>{const T=nomTiming(n);return T?`<div class="card" style="box-shadow:none;border:1px solid var(--line);margin:10px 0 0;padding:10px 12px">⏱ <b>สรุประยะเวลาที่ใช้ในการพิจารณา (รอบล่าสุด)</b><div style="margin-top:4px">ส่งขออนุมัติ ${fmtAt(T.submitAt)} · ${T.ongoing?'ผ่านมาแล้ว'+' '+'<b>'+durFmt(T.total)+'</b> (ยังอยู่ระหว่างพิจารณา)':T.finished?'รวม <b>'+durFmt(T.total)+'</b> (ผ่านการพิจารณา)':'ใช้เวลา '+durFmt(T.total)+' ก่อนสิ้นสุดรายการ'}</div>${T.steps.length?`<div class="hint" style="margin-top:3px">${T.steps.map(s=>esc(s.name||'ขั้น '+s.step_no)+' '+durFmt(s.dur)).join(' · ')}</div>`:''}</div>`:''})()}
-    <div class="scroll" style="margin-top:12px"><table><thead><tr><th>เวลา</th><th>ใช้เวลา</th><th>ขั้น</th><th>การดำเนินการ</th><th>โดย</th><th>เหตุผล</th></tr></thead><tbody>${rows.map((x,ix)=>`<tr><td style="white-space:nowrap">${new Date(x.at).toLocaleString('th-TH')}</td><td style="white-space:nowrap">${ix&&x.action!=='submit'&&x.action!=='reopen'?durFmt(new Date(x.at).getTime()-new Date(rows[ix-1].at).getTime()):'-'}</td><td>${x.step_no?x.step_no+' '+esc(x.step_name):'-'}</td><td><span class="tag ${x.action==='approve'?'ok':x.action==='reject'?'bad':x.action==='return'?'warn':'pri'}">${ACT_TH[x.action]||esc(x.action)}</span></td><td>${esc(x.by_emp)} ${esc(x.by_name)}</td><td>${esc(x.note)}</td></tr>`).join('')||'<tr><td colspan="6" class="hint">ยังไม่มีประวัติ</td></tr>'}</tbody></table></div>`);
+    <div class="scroll" style="margin-top:12px"><table><thead><tr><th>เวลา</th><th>ใช้เวลา</th><th>ขั้น</th><th>การดำเนินการ</th><th>โดย</th><th>เหตุผล</th></tr></thead><tbody>${rows.map((x,ix)=>`<tr><td style="white-space:nowrap">${new Date(x.at).toLocaleString('th-TH')}</td><td style="white-space:nowrap">${ix&&x.action!=='submit'&&x.action!=='reopen'?durFmt(new Date(x.at).getTime()-new Date(rows[ix-1].at).getTime()):'-'}</td><td>${x.step_no?x.step_no+' '+esc(x.step_name):'-'}</td><td><span class="tag ${x.action==='approve'?'ok':x.action==='reject'?'bad':x.action==='return'?'warn':'pri'}">${ACT_TH[x.action]||esc(x.action)}</span></td><td>${esc(x.by_emp)} ${esc(x.by_name)}</td><td>${esc(x.note)}${attOf(x)?`<div>${attOf(x)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="hint">ยังไม่มีประวัติ</td></tr>'}</tbody></table></div>`);
+  $$('#modalBody [data-att]').forEach(im=>im.onclick=()=>showImgBig(ATT[+im.dataset.att].data));
 }
 /* ประเภทการเสนอ + ลำดับการอนุมัติและเวลาที่รออนุมัติ */
 db.log=[];
@@ -1442,7 +1461,11 @@ function rNoms(){
   $$('#v-noms [data-sub]').forEach(b=>b.onclick=()=>{const nn=db.noms.find(x=>x.id===b.dataset.sub),Q=nn?pfProgress(db.pf[nn.id]||{},nn,pfEmp(nn)):null;
     if(Q&&Q.pct<100)return alert(`ยังส่งขออนุมัติไม่ได้ — แฟ้ม Portfolio ต้องครบ 100% ก่อน (ตอนนี้ ${Q.pct}%)\n\nยังขาด:\n- ${Q.todo.map(x=>x[1]).join('\n- ')}\n\nกดปุ่ม 📁 แฟ้ม เพื่อกรอกให้ครบ`);
     if(confirm('ส่งขออนุมัติรายการนี้? (หลังส่งแล้วแก้ไขไม่ได้จนกว่าจะถูกส่งกลับ)'))run(b.dataset.sub,'submit','','ส่งขออนุมัติแล้ว')});
-  $$('#v-noms [data-ap]').forEach(b=>b.onclick=()=>{const r=prompt('อนุมัติรายการนี้ในขั้นปัจจุบัน\n\nใส่ความเห็น/คอมเมนต์ของผู้อนุมัติ (จำเป็น) แล้วกด ตกลง เพื่อยืนยันอนุมัติ — กด ยกเลิก เพื่อไม่อนุมัติ');if(r===null)return;if(!r.trim())return alert('กรุณาใส่ความเห็น/คอมเมนต์ก่อนอนุมัติ');run(b.dataset.ap,'approve',r.trim())});
+  $$('#v-noms [data-ap]').forEach(b=>b.onclick=async()=>{const n=db.noms.find(x=>x.id===b.dataset.ap);if(!n)return;const r=await askApprove(n);if(!r)return;const step=n.step;
+    try{await nomRpc(n.id,'approve',r.note)}catch(er){return alert('ทำรายการไม่สำเร็จ: '+errTxt(er))}
+    if(r.imgs.length){const q=await sb.from('promo_nom_attach').insert(r.imgs.map(d=>({nom_id:n.id,step_no:step,action:'approve',by_emp:FLOW.me||'',by_name:(empOf(FLOW.me)||{}).name||'',name:d.name,data:d.url})));
+      if(q.error)alert('อนุมัติแล้ว แต่บันทึกภาพแนบไม่สำเร็จ: '+errTxt(q.error)+(/promo_nom_attach/.test(q.error.message||'')?' (ยังไม่ได้รัน supabase_update_hub86.sql)':''))}
+    rNoms()});
   $$('#v-noms [data-sal]').forEach(b=>b.onclick=()=>openSal(b.dataset.sal));
   $$('#v-noms [data-rt]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ส่งกลับให้ผู้เสนอแก้ไข (จำเป็น)');if(r&&r.trim())run(b.dataset.rt,'return',r.trim())});
   $$('#v-noms [data-rj]').forEach(b=>b.onclick=()=>{const r=prompt('เหตุผลที่ไม่อนุมัติ (จำเป็น) — รายการจะเป็น "ไม่ผ่านการพิจารณา"');if(r&&r.trim())run(b.dataset.rj,'reject',r.trim())});
