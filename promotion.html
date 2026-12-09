@@ -1034,6 +1034,7 @@ function filteredEmps(){
 }
 function rEmps(){
   const el=$('#v-emps');if(!db.emps.length){el.innerHTML=needData();return}
+  if(!CEO_D)ceoLoad().then(()=>{if(V.cur==='emps')rEmps()});
   const f=V.emp,levels=[...new Set(db.emps.map(e=>e.level))].sort((a,b)=>b-a);
   if(!$('#fq')){el.innerHTML=`<div class="card"><div id="orgFE" class="noprint" style="margin-bottom:12px"></div><div class="row noprint">
     <div style="flex:2"><label>ค้นหา</label><input id="fq" type="search" placeholder="รหัส / ชื่อ / ตำแหน่ง / ฝ่าย" value="${esc(f.q)}"></div>
@@ -1055,7 +1056,7 @@ function rEmps(){
   $('#fbody').innerHTML=a.slice(0,f.lim).map(e=>{const x=ev.get(e.id),n=anyNom(e.id);
     return `<tr><td>${esc(e.id)}</td><td style="min-width:150px"><a href="#" data-d="${esc(e.id)}" style="color:var(--pri);font-weight:600;text-decoration:none">${esc(e.name)}</a>${e.nick?`<div class="hint">${esc(e.nick)}</div>`:''}</td><td>${esc(e.pos)}</td><td style="white-space:nowrap">${empTypeOf(e)?`<span class="tag ${empTypeOf(e)==='พนักงานประจำ'?'pri':'warn'}">${empTypeOf(e)}</span>`:'<span class="hint">-</span>'}${payOf(e)?`<div class="hint">${payOf(e)}</div>`:''}${FLOW.sup?` <a href="#" data-et="${esc(e.id)}" title="แก้ประเภทพนักงาน" style="text-decoration:none">✏️</a>`:''}</td><td><span class="tag">${e.level?'L'+e.level:'ลูกจ้าง'}</span></td>
     <td style="white-space:nowrap">${gradeChips(e)}</td><td><b>${fmt1(x.avg)}</b></td><td style="white-space:nowrap">${compCell((db.comp[e.id]||{}).core)}</td><td style="white-space:nowrap">${compCell((db.comp[e.id]||{}).managerial)}</td><td style="white-space:nowrap">${ymd(e.start)}</td><td style="white-space:nowrap" title="${esc(posSrcTxt(posSince(e)))}">${posTen(e)}</td><td style="white-space:nowrap">${ymd(e.birth,1)}</td><td>${esc(e.edu.lvl||'-')}</td><td style="min-width:260px;font-size:12.5px">${orgLine(e,'<br>')||'-'}</td><td style="min-width:170px;font-size:12.5px">${e.hist.length?`<b>${e.hist.length} ครั้ง</b><div class="hint">ล่าสุด: ${esc(e.hist[e.hist.length-1].to)} · มีผล ${esc(effDate(e.hist[e.hist.length-1].date))}</div>`:'<span class="hint">-</span>'}</td>
-    <td>${x.pass?'<span class="tag ok">ผ่าน</span>':`<span class="tag bad" title="${esc(x.why.join(' · '))}">ไม่ผ่าน</span>`}${n?` <span class="tag ${STCLS[n.status]||'pri'}">${esc(n.status)}</span>`:''}</td>
+    <td>${x.pass?'<span class="tag ok">ผ่าน</span>':`<span class="tag bad" title="${esc(x.why.join(' · '))}">ไม่ผ่าน</span>`}${n?` <span class="tag ${STCLS[n.status]||'pri'}">${esc(n.status)}</span>`:''}${n&&n.status==='ผ่านการพิจารณา'&&!n.portfolioOnly?`<div style="margin-top:3px">${(t=>`<span class="tag ${/Fast/.test(t)?'warn':'ok'}">${esc(t)}</span>`)(ceoTyp({n,e}))}</div>`:''}</td>
     <td style="white-space:nowrap">${n?`${nomClosed(n)&&CAN.nom?`<button class="btn sm pri" data-reopen="${esc(n.id)}" title="พนักงานมีรายการเสนอชื่อได้รายการเดียว — เปิดรายการเดิมอีกครั้งเป็น ร่าง">↻ เปิดรายการเดิมอีกครั้ง</button> `:''}<button class="btn sm" data-n="${esc(n.id)}">ดูรายการ</button>`:(CAN.nom?(x.pass?`<button class="btn sm pri" data-nom="${esc(e.id)}" title="เลือกตำแหน่งที่ขอปรับ ตรวจคุณสมบัติ แล้วเข้าแฟ้ม Portfolio">＋ เสนอปรับ</button>`:`<button class="btn sm" data-nom="${esc(e.id)}" style="border-color:var(--warn);color:var(--warn)" title="ไม่ผ่านเกณฑ์เบื้องต้น — เสนอเป็นกรณีพิเศษได้ (ต้องระบุเหตุผล)">＋ เสนอปรับ/ลด (กรณีพิเศษ)</button>`)+` <button class="btn sm" data-pfn="${esc(e.id)}" title="ไปที่แฟ้มประวัติ Portfolio 5 ขั้นโดยตรง ไม่ต้องเลือกตำแหน่งที่ขอปรับ">📁 เสนอผลงาน (Portfolio)</button>`:'')}</td></tr>`}).join('')||'<tr><td colspan="17" class="hint">ไม่พบข้อมูล</td></tr>';
   $('#fmore').innerHTML=a.length>f.lim?`<button class="btn" id="fm">แสดงเพิ่ม (${a.length-f.lim} คน)</button>`:'';
   if($('#fm'))$('#fm').onclick=()=>{f.lim+=200;rEmps()};
@@ -1424,7 +1425,8 @@ async function openNomLog(id){
 /* ประเภทการเสนอ + ลำดับการอนุมัติและเวลาที่รออนุมัติ */
 db.log=[];
 async function loadLogs(){try{const r=await sb.from('promo_nom_log').select('*').order('id').range(0,9999);db.log=r.error?[]:(r.data||[])}catch(_){db.log=[]}}
-const nomTypeTag=n=>n.portfolioOnly?'<span class="tag pri" title="เสนอผลงานเข้าแฟ้ม Portfolio ไม่ระบุตำแหน่งที่ขอปรับ">📁 เสนอผลงาน (Portfolio)</span>':n.special?`<span class="tag warn" title="${esc(n.exc||'')}">เสนอปรับ/ลด (กรณีพิเศษ)</span>`:'<span class="tag pri">เสนอปรับตำแหน่ง</span>';
+const nomTypeTag=n=>n.portfolioOnly?'<span class="tag pri" title="เสนอผลงานเข้าแฟ้ม Portfolio ไม่ระบุตำแหน่งที่ขอปรับ">📁 เสนอผลงาน (Portfolio)</span>':(()=>{/* ประเภทตามอายุงานในตำแหน่งปัจจุบัน — เหมือนหน้าสรุป CEO: < 2 ปี = กรณีพิเศษ (Fast Track) · ≥ 2 ปี = ปกติ (Regular) */
+  const t=ceoTyp({n,e:empOf(n.empId)||{}});const fast=/Fast/.test(t);return `<span class="tag ${fast?'warn':'ok'}" title="${esc(n.exc||'')}">${fast?'เสนอปรับ/ลด (กรณีพิเศษ) = Fast Track':'เสนอปรับ/ลด (ปกติ) = Regular'}</span>`})();
 const durTxt=ms=>{const m=Math.max(0,Math.floor(ms/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60),mi=m%60;return d?`${d} วัน ${h} ชม.`:h?`${h} ชม. ${mi} นาที`:`${mi} นาที`};
 const durLive=ms=>{const t=Math.max(0,Math.floor(ms/1000)),d=Math.floor(t/86400),h=Math.floor(t%86400/3600),m=Math.floor(t%3600/60),s=t%60,p=v=>String(v).padStart(2,'0');return (d?d+' วัน ':'')+(d||h?p(h)+' ชม. ':'')+p(m)+' นาที '+p(s)+' วิ.'};
 /* นาฬิกาทรายรันเวลาจริง: อัปเดตทุกวินาทีเฉพาะที่มองเห็นอยู่ */
@@ -1511,6 +1513,7 @@ function initInbox(){
   if(!window.__inboxTimer){window.__inboxTimer=setInterval(()=>{if(!document.hidden)refreshInbox()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshInbox()})}}
 function rNoms(){
   const el=$('#v-noms'),f=V.nom;
+  if(!CEO_D&&db.emps.length)ceoLoad().then(()=>{if(V.cur==='noms')rNoms()});
   if(!db.emps.length){el.innerHTML=needData();return}
   db.archived=db.archived||new Set();
   let a=db.noms.filter(n=>(f.st==='__arch'?db.archived.has(n.id):!db.archived.has(n.id))&&(!f.st||f.st==='__arch'||(f.st==='__mine'?canAct(n):f.st.startsWith('__step:')?(n.status==='เสนอแล้ว'&&String(n.step)===f.st.slice(7)):f.st==='__pf'?(pfProgress(db.pf[n.id]||{},n,pfEmp(n)).pct<100&&!['ยกเลิก','ไม่ผ่านการพิจารณา'].includes(n.status)):n.status===f.st))&&(!f.q||(n.empId+' '+(empOf(n.empId)?.name||'')+' '+[n.empId,(empOf(n.empId)||{}).group,(empOf(n.empId)||{}).line,(empOf(n.empId)||{}).dept,(empOf(n.empId)||{}).section].join(' ')).toLowerCase().includes(f.q.toLowerCase()))&&(!f.g||(empOf(n.empId)||{}).group===f.g)&&(!f.l||(empOf(n.empId)||{}).line===f.l)&&(!f.d||(empOf(n.empId)||{}).dept===f.d)&&(!f.s||(empOf(n.empId)||{}).section===f.s));
