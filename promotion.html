@@ -2824,7 +2824,7 @@ function rData(){
     <div class="row" style="align-items:end"><div style="flex:2"><label>ไฟล์ Excel</label><input type="file" id="cpx" accept=".xlsx,.xls"></div><div><label>ปีที่ประเมิน (พ.ศ.)</label><input id="cpy" type="number" value="2568"></div></div>
     <div id="cpmsg" class="hint" style="margin-top:10px">${db.compYear?`ข้อมูลปัจจุบัน: ปี ${db.compYear} · ${Object.keys(db.comp).length} คน`:'ยังไม่เคยนำเข้า'}</div></div>`:''}
   ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าอายุงานในตำแหน่งปัจจุบัน (.xlsx)</h2>
-    <div class="hint" style="margin-bottom:10px">ไฟล์ "คำนวนอายุงานในตำแหน่ง" (ชีต <b>ฐานข้อมูล</b>) — จับคู่ด้วย <b>รหัสพนักงาน (คอลัมน์ B)</b> แล้วเก็บค่าจาก <b>คอลัมน์ Q</b> (รูปแบบ "N ปี N เดือน N วัน") ไปแสดงในหน้า 🏛 สรุป CEO · นำเข้าซ้ำจะแทนที่ทั้งหมด</div>
+    <div class="hint" style="margin-bottom:10px">ไฟล์ "คำนวนอายุงานในตำแหน่ง" (ชีต <b>ฐานข้อมูล</b>) — จับคู่ด้วย <b>รหัสพนักงาน (คอลัมน์ B)</b> แล้วเก็บ <b>อายุงานในตำแหน่งปัจจุบัน</b> จาก <b>คอลัมน์ Q</b> ของทุกคน (รูปแบบ "N ปี N เดือน N วัน") ไปแสดงในหน้า 🏛 สรุป CEO · นำเข้าซ้ำจะแทนที่ทั้งหมด</div>
     <div class="row" style="align-items:end"><div style="flex:2"><label>ไฟล์ Excel</label><input type="file" id="ptx" accept=".xlsx,.xls"></div></div>
     <div id="ptmsg" class="hint" style="margin-top:10px">กำลังโหลด…</div></div>`:''}
   ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าข้อมูลเงินเดือน (.xlsx / .csv) 🔒</h2>
@@ -2869,8 +2869,10 @@ function rData(){
         const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),nm=wb.SheetNames.find(x=>/ฐานข้อมูล/.test(x))||wb.SheetNames[0],rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:'A',defval:'',raw:true,blankrows:false});
         const hi=rows.findIndex(r=>/รหัส/.test(String(r.B||'')));if(hi<0)throw new Error('ไม่พบแถวหัวตาราง (คอลัมน์ B ต้องเป็น "รหัส")');
         const idOf=v=>{const x=String(v??'').trim();return /^\d+$/.test(x)&&x.length<5?x.padStart(5,'0'):x},map={};let skip=0;
-        rows.slice(hi+1).forEach(r=>{const id=idOf(r.B),v=String(r.Q??'').trim();if(!id||!v){skip++;return}map[id]=v});
-        const n=Object.keys(map).length;if(!n)throw new Error('ไม่พบค่าในคอลัมน์ Q');
+        const pd=t=>{const m=String(t||'').match(/(\d+)\s*ปี\s*(\d+)\s*เดือน\s*(\d+)\s*วัน/);return m?[+m[1],+m[2],+m[3]]:null};
+        /* อายุงานในตำแหน่งปัจจุบัน: ทุกคนใช้คอลัมน์ Q ทั้งหมด */
+        rows.slice(hi+1).forEach(r=>{const id=idOf(r.B),v=String(r.Q??'').trim();if(!id||!pd(v)){skip++;return}map[id]=v});
+        const n=Object.keys(map).length;if(!n)throw new Error('ไม่พบค่าอายุงานในคอลัมน์ Q');
         const u=await sb.from('promo_config').upsert({k:'pos_tenure_q',data:{file:f.name,at:new Date().toISOString(),n,map},updated_at:new Date().toISOString()});if(u.error)throw u.error;
         CEO_D=null;pm.innerHTML=`<span style="color:var(--ok)">✓ นำเข้าสำเร็จ ${n} คน${skip?` · ข้ามแถวที่ไม่มีรหัส/ค่า ${skip} แถว`:''} (ชีต ${esc(nm)} · คอลัมน์ Q)</span>`}
       catch(er){pm.innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}</span>`}e.target.value=''}}
