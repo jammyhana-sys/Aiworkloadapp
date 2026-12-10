@@ -1511,6 +1511,10 @@ async function askCeoSign(n){
   const sl=CEO_D.sal[n.empId],adj=CEO_D.adj[n.id]||null,cur=adj?+adj.cur:(sl&&sl.salary>0?+sl.salary:null);
   const fcC=ceoFc({n:{toLevel:n.fromLevel,toPos:n.fromPos},cur}),fcN=ceoFc({n,cur});
   const newSal=adj?+adj.new:null,diff=adj?(+adj.new)-(+adj.cur):null;   /* เงินเดือนใช้ค่า Actual ที่ CEO บันทึกปรับเท่านั้น */
+  /* Mid ของ Band · เงินเดือนเฉลี่ยจริงของพนักงานใน Band · Percentile ในช่วง Min–Max */
+  const midOf=fb=>{const b=(CEO_D.str||[]).find(x=>String(x.band)===fb);return b&&b.mid!=null?+b.mid:null};
+  const avgBand=fb=>{const v=[];if(fb)db.emps.forEach(x=>{if(+x.level<1||+x.level>8)return;const q=CEO_D.sal[x.id];if(!(q&&q.salary>0))return;const f=ceoFc({n:{toLevel:x.level,toPos:x.pos},cur:+q.salary});if(f.fb===fb)v.push(+q.salary)});return{n:v.length,avg:v.length?v.reduce((a,b)=>a+b,0)/v.length:null}};
+  const aC=avgBand(fcC.fb),aN=avgBand(fcN.fb),pcT=(v,f)=>{const q=ceoPcOf(v,f);return q==null?'-':'<b>P'+Math.round(q)+'</b> <span class="hint">('+ceoPcLb(q)+')</span>'};
   const typ=ceoTyp({n,e}),fast=/Fast/.test(typ),ck=n.checks||[],ckOk=ck.filter(Boolean).length,c=db.cfg;
   const gOk=ev.last&&ev.last.length>=c.gradeYears&&ev.avg!=null&&ev.avg>=c.minAvg&&(ev.min==null||ev.min>=c.minGrade);
   const eduR=eduBest(e),edu=eduR?EDU_NAME[eduR]:((e.edu&&e.edu.lvl)||'-');
@@ -1533,7 +1537,11 @@ async function askCeoSign(n){
         <tr><td style="${LB}">Sub Level (Band)</td><td style="${TD}">${esc(fcC.fb||'-')}</td><td style="${TD}">${esc(fcN.fb||'-')}</td></tr>
         <tr><td style="${LB}">โครงสร้างเงินเดือน ค่า MIN</td><td style="${TD}">${nf(fcC.fm)} บาท</td><td style="${TD}">${nf(fcN.fm)} บาท</td></tr>
         <tr><td style="${LB}">ค่า MAX</td><td style="${TD}">${nf(fcC.fx)} บาท</td><td style="${TD}">${nf(fcN.fx)} บาท</td></tr>
+        <tr><td style="${LB}">Midpoint โครงสร้าง</td><td style="${TD}">${nf(midOf(fcC.fb))} บาท</td><td style="${TD}">${nf(midOf(fcN.fb))} บาท</td></tr>
+        <tr><td style="${LB}">เงินเดือนเฉลี่ยของพนักงานใน Band</td><td style="${TD}">${nf(aC.avg)} บาท <span class="hint">(${aC.n} คน)</span></td><td style="${TD}">${nf(aN.avg)} บาท <span class="hint">(${aN.n} คน)</span></td></tr>
+        <tr><td style="${LB}">Percentile เงินเดือนปัจจุบัน (ตามโครงสร้างของแต่ละระดับ)</td><td style="${TD}">${pcT(cur,fcC)}</td><td style="${TD}">${pcT(cur,fcN)} <span class="hint">(เทียบ Band ระดับใหม่)</span></td></tr>
         <tr><td style="${LB}">เงินเดือน</td><td style="${TD}">${nf(cur)} บาท</td><td style="${TD}"><b>${nf(newSal)}</b> บาท${adj?' <span class="hint">(Actual ตามที่ CEO บันทึกปรับ)</span>':' <span class="hint" style="color:#b45309">(ยังไม่ได้บันทึกปรับ — กดปุ่ม 💰 Salary Structure ก่อน)</span>'}</td></tr>
+        <tr><td style="${LB}">Percentile เงินเดือนใหม่ (Actual) ใน Band ระดับใหม่</td><td style="${TD}"></td><td style="${TD}">${newSal==null?'-':pcT(newSal,fcN)}</td></tr>
         <tr><td style="${LB}">ผลต่างเงินเดือนจากการปรับ</td><td style="${TD}"></td><td style="${TD}"><b>${nf(diff)}</b> บาท${adj&&adj.pct!=null?' <span class="hint">('+(adj.pct>0?'+':'')+adj.pct+'%)</span>':''}</td></tr>
       </tbody></table>
       ${H('พิจารณาคุณสมบัติตามเกณฑ์บริษัทแล้ว ดังนี้')}
