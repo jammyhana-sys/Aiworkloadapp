@@ -781,9 +781,14 @@ function ceoSort(R){const f=CEO_COLS[CEO_SORT.k];if(!f)return R;const d=CEO_SORT
 const ceoTh=(k,t,st)=>`<th data-sk="${k}" style="cursor:pointer;user-select:none;${st||''}" title="คลิกเพื่อเรียง (มาก→น้อย / คลิกซ้ำ น้อย→มาก)">${t}${CEO_SORT.k===k?(CEO_SORT.d<0?' ▼':' ▲'):''}</th>`;
 const canCeoView=()=>!!FLOW.sup||(FLOW.mine||[]).some(r=>{const st=(db.steps||[]).find(x=>x.step_no===r.step_no);return !!st&&/ceo/i.test(st.name||'')});
 function syncCeoNav(){const b=$('#navCeo');if(b)b.classList.toggle('hide',!canCeoView())}
+/* ค่าอายุงานในตำแหน่งจากไฟล์ คำนวณ ณ วันที่นำเข้า → บวกจำนวนวันที่ผ่านมาถึงวันนี้ เพื่อให้เดินตามวันจริง (0 ปี 0 เดือน 0 วัน คงเดิม) */
+const ptRoll=(map,at)=>{const a=new Date(at);if(isNaN(a))return map;const t=new Date(),A=new Date(a.getFullYear(),a.getMonth(),a.getDate()),T=new Date(t.getFullYear(),t.getMonth(),t.getDate());if(T<=A)return map;const o={};
+  for(const k in map){const m=String(map[k]==null?'':map[k]).match(/(\d+)\s*ปี\s*(\d+)\s*เดือน\s*(\d+)\s*วัน/);if(!m||!(+m[1]||+m[2]||+m[3])){o[k]=map[k];continue}
+    const S=new Date(A.getFullYear()-m[1],A.getMonth()-m[2],A.getDate()-m[3]);let y=T.getFullYear()-S.getFullYear(),mo=T.getMonth()-S.getMonth(),d=T.getDate()-S.getDate();if(d<0){mo--;d+=new Date(T.getFullYear(),T.getMonth(),0).getDate()}if(mo<0){y--;mo+=12}o[k]=y+' ปี '+mo+' เดือน '+d+' วัน'}
+  return o};
 const ptShort=v=>String(v==null?'':v).trim().replace(/เดือน/g,'ด.').replace(/วัน/g,'ว.');
 async function ceoLoad(){CEO_D={sal:{},adj:{},sOk:false,pt:{},ptN:0};
-  try{const r=await sb.from('promo_config').select('*').eq('k','pos_tenure_q');if(!r.error&&r.data&&r.data[0]&&r.data[0].data){CEO_D.pt=r.data[0].data.map||{};CEO_D.ptN=Object.keys(CEO_D.pt).length;CEO_D.ptFile=r.data[0].data.file||'';CEO_D.ptAt=r.data[0].data.at||''}else if(r.error)CEO_D.ptErr=r.error.message||String(r.error)}catch(er){CEO_D.ptErr=(er&&er.message)||String(er)}
+  try{const r=await sb.from('promo_config').select('*').eq('k','pos_tenure_q');if(!r.error&&r.data&&r.data[0]&&r.data[0].data){CEO_D.pt=ptRoll(r.data[0].data.map||{},r.data[0].data.at);CEO_D.ptN=Object.keys(CEO_D.pt).length;CEO_D.ptFile=r.data[0].data.file||'';CEO_D.ptAt=r.data[0].data.at||''}else if(r.error)CEO_D.ptErr=r.error.message||String(r.error)}catch(er){CEO_D.ptErr=(er&&er.message)||String(er)}
   try{const r=await sb.from('promo_salary').select('emp_id,data').range(0,9999);if(!r.error){CEO_D.sOk=true;(r.data||[]).forEach(x=>{CEO_D.sal[x.emp_id]=x.data})}}catch(_){}
   try{const r=await sb.from('promo_salary_adj').select('*').range(0,9999);if(!r.error)(r.data||[]).forEach(a=>{CEO_D.adj[a.nom_id]=a})}catch(_){}
   try{CEO_D.str=await loadSal()}catch(_){CEO_D.str=[]}}
