@@ -1546,11 +1546,11 @@ async function askCeoSign(n){
       </tbody></table>
       ${H('พิจารณาคุณสมบัติตามเกณฑ์บริษัทแล้ว ดังนี้')}
       <table style="width:100%;border-collapse:collapse;margin:0">
-        <tr><td style="${TD}">เสนอปรับ/ลด (ปกติ) = Regular — อายุงานในตำแหน่งปัจจุบัน ≥ 2 ปี (ผ่านเกณฑ์)</td><td style="${TD};width:60px;text-align:center">${tk(!fast)}</td></tr>
-        <tr><td style="${TD}">เสนอปรับ/ลด (กรณีพิเศษ) = Fast Track — อายุงานในตำแหน่งปัจจุบัน &lt; 2 ปี (ไม่ผ่านเกณฑ์ แต่เสนอขอปรับ)</td><td style="${TD};text-align:center">${tk(fast)}</td></tr>
+        ${!fast?`<tr><td style="${TD}">เสนอปรับ/ลด (ปกติ) = Regular — อายุงานในตำแหน่งปัจจุบัน ≥ 2 ปี (ผ่านเกณฑ์)</td><td style="${TD};width:60px;text-align:center">${tk(!fast)}</td></tr>`:''}
+        ${fast?`<tr><td style="${TD}">เสนอปรับ/ลด (กรณีพิเศษ) = Fast Track — อายุงานในตำแหน่งปัจจุบัน &lt; 2 ปี (ไม่ผ่านเกณฑ์ แต่เสนอขอปรับ)</td><td style="${TD};text-align:center">${tk(fast)}</td></tr>`:''}
         <tr><td style="${TD}">คุณสมบัติตามข้อกำหนดตำแหน่ง รวมวุฒิการศึกษา${ck.length?` (ผ่าน ${ckOk}/${ck.length} ข้อ)`:''}</td><td style="${TD};text-align:center">${tk(ck.length&&ckOk===ck.length)}</td></tr>
         <tr><td style="${TD}">Grade (เฉลี่ย ${ev.avg!=null?fmt1(ev.avg):'-'})</td><td style="${TD};text-align:center">${esc(ev.avg!=null?fmt1(ev.avg):'-')}</td></tr>
-        <tr><td style="${TD}">เกรดผ่านเกณฑ์ (ไม่ผ่านเกณฑ์ = ไม่ติ๊ก)</td><td style="${TD};text-align:center">${tk(gOk)}</td></tr>
+        ${gOk?`<tr><td style="${TD}">เกรดผ่านเกณฑ์</td><td style="${TD};text-align:center">${tk(gOk)}</td></tr>`:''}
         <tr><td style="${TD}"><b>ผลเกณฑ์เบื้องต้นรวม</b></td><td style="${TD};text-align:center;white-space:nowrap"><b style="color:${ev.pass?'#15803d':'#b45309'}">${ev.pass?'ผ่านเกณฑ์':'ไม่ผ่านเกณฑ์'}</b></td></tr>
       </table>
       ${H('เหตุผล/คุณสมบัติในการขอปรับ')}
