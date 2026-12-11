@@ -911,8 +911,8 @@ function rCeoCmp(again){
   const st1=activeSteps()[0]||{},s1Of=n=>{const L=(db.log||[]).filter(x=>x.nom_id===n.id&&x.action==='approve'&&x.step_no===st1.step_no&&String(x.note||'').trim());return L[L.length-1]||null},dt=x=>{const d=new Date(x);return isNaN(d)?'':d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})};
   const rsCells=cols.map(c=>{if(P){const g=s1Of(c.rs[0].n);return `<td style="vertical-align:top;text-align:left;font-size:12.5px;line-height:1.5">${g?`<div style="white-space:pre-wrap;word-break:break-word">${esc(g.note)}</div><div class="hint" style="font-size:11.5px;margin-top:4px">— ${esc(g.by_name||g.by_emp||'')}${g.at?' · '+dt(g.at):''}</div>`:'<span class="hint">ยังไม่มีความเห็นขั้น 1</span>'}</td>`}
     const L=c.rs.map(r=>({r,g:s1Of(r.n)})).filter(x=>x.g);return `<td style="vertical-align:top;text-align:left;font-size:12.5px"><b>${L.length}</b>/${c.rs.length} คนมีความเห็น${L.length?`<details style="margin-top:4px"><summary style="cursor:pointer;color:#4f46e5">ดูความเห็น</summary>${L.map(x=>`<div style="margin-top:6px"><b>${esc(x.r.e.name||x.r.n.empId)}</b><div style="white-space:pre-wrap;word-break:break-word">${esc(cTrunc(x.g.note,160))}</div></div>`).join('')}</details>`:''}</td>`}).join('');
-  const SGN={s1:'S1 รายได้',s2:'S2 ลดค่าใช้จ่าย',s3:'S3 สร้างโอกาส'},sgOf=n=>((CEO_D&&CEO_D.sg)||{})[n.empId],topOf=g=>{const m=Math.max(g.s1||0,g.s2||0,g.s3||0);return m>=3?['s1','s2','s3'].filter(k=>(g[k]||0)===m).map(k=>SGN[k]).join(' + ')+' ('+m+'/5)':'ยังไม่เด่นชัด'};
-  const sgCells=cols.map(c=>{if(P){const g=sgOf(c.rs[0].n);return `<td style="vertical-align:top;text-align:left;font-size:12.5px;line-height:1.5">${g?`<b>เข้าข่าย: ${esc(topOf(g))}</b>${g.sum?`<div style="white-space:pre-wrap;word-break:break-word;margin-top:3px">${esc(g.sum)}</div>`:''}`:'<span class="hint">ยังไม่ได้วิเคราะห์</span>'}</td>`}
+  const SGN={s1:'S1 รายได้',s2:'S2 ลดค่าใช้จ่าย',s3:'S3 สร้างโอกาส'},sgOf=n=>((CEO_D&&CEO_D.sg)||{})[n.empId],topOf=g=>{const m=Math.max(g.s1||0,g.s2||0,g.s3||0);return m>=3?['s1','s2','s3'].filter(k=>(g[k]||0)===m).map(k=>SGN[k]).join(' + ')+' ('+m+'/5)':'ไม่เข้าข่าย S1–S3 → '+(g.wt&&!/^S[123]/.test(g.wt)?g.wt:'งาน Routine (ตามหน้าที่ประจำ)')};
+  const sgCells=cols.map(c=>{if(P){const g=sgOf(c.rs[0].n);return `<td style="vertical-align:top;text-align:left;font-size:12.5px;line-height:1.5">${g?`<b>${/^ไม่เข้าข่าย/.test(topOf(g))?'':'เข้าข่าย: '}${esc(topOf(g))}</b>${g.wtn&&/^ไม่เข้าข่าย/.test(topOf(g))?`<div class="hint" style="margin-top:3px">💡 ${esc(g.wtn)}</div>`:''}${g.sum?`<div style="white-space:pre-wrap;word-break:break-word;margin-top:3px">${esc(g.sum)}</div>`:''}`:'<span class="hint">ยังไม่ได้วิเคราะห์</span>'}</td>`}
     const L=c.rs.map(r=>sgOf(r.n)).filter(Boolean),m={};L.forEach(g=>{const t=topOf(g);m[t]=(m[t]||0)+1});return `<td style="vertical-align:top;text-align:left;font-size:12.5px"><b>${L.length}</b>/${c.rs.length} คนวิเคราะห์แล้ว${Object.keys(m).map(k=>`<div>${esc(k)}: <b>${m[k]}</b></div>`).join('')}</td>`}).join('');
   const sgRow=`<tr><th style="text-align:left;background:#f1f3f9;vertical-align:top;position:sticky;left:0;z-index:1">สรุปการวิเคราะห์เชิงกลยุทธ์<div class="hint" style="font-weight:400;font-size:11.5px">จากผลงานที่แนบ (ข้อ 2) · Corp. Strategy S1 รายได้ · S2 ลดค่าใช้จ่าย · S3 สร้างโอกาส</div></th>${sgCells}</tr>`;
   const rsRow=`<tr><th style="text-align:left;background:#f1f3f9;vertical-align:top;position:sticky;left:0;z-index:1">เหตุผลที่ขอเสนอปรับ<div class="hint" style="font-weight:400;font-size:11.5px">ความเห็นที่ผู้อนุมัติขั้น 1${st1.name?' ('+esc(st1.name)+')':''} กรอกตอนอนุมัติ</div></th>${rsCells}</tr>`;
@@ -955,22 +955,25 @@ S3 การสร้างโอกาส (Opportunity): ธุรกิจ/ต
 2 = เกี่ยวข้องเล็กน้อย
 1 = ไม่เกี่ยวข้อง หรือไม่มีหลักฐาน`;
 const sgDownload=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
+const sgBytes=t=>new TextEncoder().encode(t).length,sgCut=(t,m)=>{let b=String(t);while(b&&sgBytes(b)>m)b=b.slice(0,-1);return b};
+/* Windows Explorer เปิด ZIP ไม่ได้ถ้าชื่อรายการยาวเกิน 260 ไบต์ (UTF-8) → ตัดชื่อไฟล์ให้พอดี */
+function sgFit(pre,name,dir){const ext=(String(name).match(/\.[A-Za-z0-9]{1,8}$/)||[''])[0],base=String(name).slice(0,String(name).length-ext.length),budget=190-sgBytes(dir)-1-sgBytes(pre)-sgBytes(ext);let b=base;while(b&&sgBytes(b)>budget)b=b.slice(0,-1);return pre+(b||'file')+ext}
 async function sgExport(rows,msg){
   if(!window.JSZip)return alert('โหลดไลบรารี ZIP ไม่สำเร็จ');
   const z=new JSZip(),man=[],s1=(activeSteps()[0]||{}).step_no;let nf=0,tot=0,fail=0;
   rows.forEach(r=>achList(db.pf[r.n.id]||{}).forEach(a=>tot+=((a&&a.files)||[]).length));
-  for(const r of rows){const n=r.n,e=r.e,A=achList(db.pf[n.id]||{}),dir=`${n.empId}_${String(e.name||'').replace(/[\\/:*?"<>|]/g,'').trim()}`,
+  for(const r of rows){const n=r.n,e=r.e,A=achList(db.pf[n.id]||{}),dir=`${n.empId}_${sgCut(String(e.name||'').replace(/[\\/:*?"<>|]/g,'').trim(),70)}`,
       g=(db.log||[]).filter(x=>x.nom_id===n.id&&x.action==='approve'&&x.step_no===s1&&String(x.note||'').trim()).pop();
     let txt=`พนักงาน: ${e.name||''} (${n.empId})\nสังกัด: ${[e.group,e.line,e.dept,e.section].filter(Boolean).join(' › ')}\nตำแหน่งปัจจุบัน: ${n.fromPos||''} L${n.fromLevel}  →  เสนอ: ${n.toPos||'-'} L${n.toLevel}\nเหตุผลที่เสนอ (ผู้อนุมัติขั้น 1): ${g?g.note:'-'}\n\n`;const ach=[];
     for(let i=0;i<A.length;i++){const a=A[i]||{},names=[];
-      for(const f of (a.files||[])){msg&&msg(`กำลังดาวน์โหลดไฟล์ ${++nf}/${tot}`);try{const d=await sb.storage.from('promo-docs').download(f.path);if(d.error)throw d.error;const nm=`ผลงาน${i+1}_${f.name}`;z.file(dir+'/'+nm,d.data);names.push(nm)}catch(er){fail++;names.push(f.name+' (ดาวน์โหลดไม่สำเร็จ)')}}
+      for(const f of (a.files||[])){msg&&msg(`กำลังดาวน์โหลดไฟล์ ${++nf}/${tot}`);try{const d=await sb.storage.from('promo-docs').download(f.path);if(d.error)throw d.error;const nm=sgFit(`ผลงาน${i+1}-${(a.files||[]).indexOf(f)+1}_`,f.name,dir);z.file(dir+'/'+nm,d.data);names.push(nm)}catch(er){fail++;names.push(f.name+' (ดาวน์โหลดไม่สำเร็จ)')}}
       txt+=`ผลงานที่ ${i+1}\n  ผลงาน/โครงการ: ${a.proj||''}\n  บทบาท: ${a.role||''}\n  ผลสำเร็จ/ผลลัพธ์ที่วัดได้: ${a.result||''}\n  หลักฐานประกอบ: ${a.evid||''}\n  ไฟล์แนบ: ${names.join(', ')||'-'}\n\n`;ach.push({proj:a.proj||'',role:a.role||'',result:a.result||'',evid:a.evid||'',files:names})}
     z.file(dir+'/ผลงาน.txt',txt);man.push({empId:n.empId,name:e.name||'',folder:dir,group:e.group||'',line:e.line||'',dept:e.dept||'',fromPos:n.fromPos||'',fromLevel:n.fromLevel,toPos:n.toPos||'',toLevel:n.toLevel,step1Reason:g?g.note:'',achievements:ach})}
   z.file('manifest.json',JSON.stringify(man,null,1));z.file('เกณฑ์ให้คะแนน.txt',SG_RUBRIC);
   msg&&msg('กำลังสร้างไฟล์ ZIP…');const blob=await z.generateAsync({type:'blob'});sgDownload(blob,'แพ็กผลงานข้อ2_เพื่อวิเคราะห์_'+new Date().toISOString().slice(0,10)+'.zip');
   msg&&msg(`ส่งออกแล้ว ${rows.length} คน · ${nf} ไฟล์${fail?` · ดาวน์โหลดไม่สำเร็จ ${fail} ไฟล์`:''}`)}
 function sgTemplate(rows){if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');
-  const d=rows.map(r=>({'รหัส':r.n.empId,'ชื่อ-สกุล (อ้างอิง)':r.e.name||'','S1 คะแนน (1-5)':'','S1 เหตุผล':'','S2 คะแนน (1-5)':'','S2 เหตุผล':'','S3 คะแนน (1-5)':'','S3 เหตุผล':'','สรุปภาพรวม':''}));
+  const d=rows.map(r=>({'รหัส':r.n.empId,'ชื่อ-สกุล (อ้างอิง)':r.e.name||'','S1 คะแนน (1-5)':'','S1 เหตุผล':'','S2 คะแนน (1-5)':'','S2 เหตุผล':'','S3 คะแนน (1-5)':'','S3 เหตุผล':'','สรุปภาพรวม':'','ประเภทผลงาน':'','ข้อเสนอแนะประเภทผลงาน':''}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(d),'ผลวิเคราะห์ S1-S3');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(SG_RUBRIC.split('\n').map(x=>[x])),'เกณฑ์');XLSX.writeFile(wb,'แบบฟอร์มผลวิเคราะห์_S1-S3.xlsx')}
 async function sgImport(file,msg){
   if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');
@@ -978,7 +981,7 @@ async function sgImport(file,msg){
   const pick=(r,re)=>{const k=Object.keys(r).find(x=>re.test(String(x).trim()));return k==null?'':r[k]},num=v=>{const x=parseFloat(String(v).replace(/,/g,''));return isNaN(x)?null:Math.min(5,Math.max(1,Math.round(x)))};
   rows.forEach(r=>{const id=String(pick(r,/^รหัส/)).trim();if(!id)return;const g={s1:num(pick(r,/^S1.*(คะแนน|rating|score)|^S1$/i)),s2:num(pick(r,/^S2.*(คะแนน|rating|score)|^S2$/i)),s3:num(pick(r,/^S3.*(คะแนน|rating|score)|^S3$/i))};
     if(g.s1==null&&g.s2==null&&g.s3==null){bad++;return}
-    g.s1r=String(pick(r,/^S1.*เหตุผล/)||'').trim();g.s2r=String(pick(r,/^S2.*เหตุผล/)||'').trim();g.s3r=String(pick(r,/^S3.*เหตุผล/)||'').trim();g.sum=String(pick(r,/สรุป/)||'').trim();map[id]=g});
+    g.s1r=String(pick(r,/^S1.*เหตุผล/)||'').trim();g.s2r=String(pick(r,/^S2.*เหตุผล/)||'').trim();g.s3r=String(pick(r,/^S3.*เหตุผล/)||'').trim();g.sum=String(pick(r,/^สรุป/)||'').trim();g.wt=String(pick(r,/^ประเภทผลงาน/)||'').trim();g.wtn=String(pick(r,/^ข้อเสนอแนะ/)||'').trim();map[id]=g});
   const n=Object.keys(map).length;if(!n)return alert('ไม่พบข้อมูลที่นำเข้าได้ — ต้องมีคอลัมน์ "รหัส" และคะแนน S1/S2/S3 (1–5)');
   if(!confirm(`นำเข้าผลวิเคราะห์ ${n} คน${bad?` (ข้าม ${bad} แถวที่ไม่มีคะแนน)`:''} — คนที่มีข้อมูลเดิมจะถูกแทนที่ คนอื่นคงเดิม ยืนยัน?`))return;
   const merged=Object.assign({},(CEO_D&&CEO_D.sg)||{},map),r=await sb.from('promo_config').upsert({k:'strategy_rating',data:{map:merged,at:new Date().toISOString(),file:file.name,n:Object.keys(merged).length},updated_at:new Date().toISOString()});
