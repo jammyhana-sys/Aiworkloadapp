@@ -860,6 +860,71 @@ function ceoClvEdit(){const gs=Array.from(new Set(db.emps.map(e=>e.group).filter
   modal(`<h3 style="margin-top:0">ตั้งค่า C-Level ตามกลุ่มงาน</h3><div class="hint" style="margin-bottom:8px">เลือก C-Level ที่ดูแลแต่ละกลุ่มงาน ระบบจะแสดงเป็นคอลัมน์ "C-Level" ในตารางหน้า CEO และใช้กรองได้</div><div style="max-height:55vh;overflow:auto"><table style="width:100%"><thead><tr><th>กลุ่มงาน</th><th>คน</th><th>C-Level</th></tr></thead><tbody>${gs.map(g=>`<tr><td>${esc(g)}</td><td>${cn[g]}</td><td><select data-g="${esc(g)}"><option value="">— ไม่ระบุ —</option>${CLV.map(c=>`<option value="${c[0]}" ${m[g]===c[0]?'selected':''}>${c[0]} · ${esc(c[2])}</option>`).join('')}</select></td></tr>`).join('')||'<tr><td colspan="3" class="hint">ไม่พบกลุ่มงาน</td></tr>'}</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn pri" id="clvS">บันทึก</button><button class="btn" id="clvC">ปิด</button><span id="clvM" class="hint"></span></div>`);
   $('#clvC').onclick=closeModal;
   $('#clvS').onclick=async()=>{const map={};$$('#modalBody select[data-g]').forEach(x=>{if(x.value)map[x.dataset.g]=x.value});const r=await sb.from('promo_config').upsert({k:'clevel_map',data:{map},updated_at:new Date().toISOString()});if(r.error)return alert('บันทึกไม่สำเร็จ: '+errTxt(r.error));CEO_D.clv=map;audit('clevel_map',{n:Object.keys(map).length});closeModal();rCeo()}}
+/* ===== แท็บ "⚖ เปรียบเทียบ": แกน X = ปัจจัย · แกน Y = C-Level / กลุ่มงาน / สายงาน / ฝ่าย / รายคน · Apple-to-Apple = กรองระดับ+ประเภทเดียวกัน ===== */
+const CMP_M=[['lv','ระดับตำแหน่งปัจจุบัน',0],['ten','อายุงาน',1],['pt','อายุงานในตำแหน่งปัจจุบัน',1],['age','อายุตัว',0],['g3','เกรดเฉลี่ย 3 ปีย้อนหลัง',1],['core','ผลประเมิน Core',1],['man','ผลประเมิน Managerial',1],['typ','ประเภท (Regular / Fast Track)',0],['cur','เงินเดือนปัจจุบัน',0],['pc','Percentile ใน Band (ระดับปัจจุบัน)',0]];
+let CMP=(()=>{const d={dim:'person',items:[],lv:'',typ:'',mets:CMP_M.map(m=>m[0]),dir:{}};CMP_M.forEach(m=>d.dir[m[0]]=m[2]);try{const o=JSON.parse(localStorage.getItem('cmp_cfg')||'{}');if(Array.isArray(o.mets))d.mets=o.mets.filter(k=>CMP_M.some(m=>m[0]===k));if(o.dir)Object.assign(d.dir,o.dir)}catch(_){}return d})();
+const cmpSave=()=>{try{localStorage.setItem('cmp_cfg',JSON.stringify({mets:CMP.mets,dir:CMP.dir}))}catch(_){}};
+const cmpPc=r=>{if(r.cur==null)return null;const r2={e:r.e,cur:r.cur,n:{toLevel:r.n.fromLevel,toPos:r.n.fromPos}};Object.assign(r2,ceoFc(r2));return ceoPcOf(r.cur,r2)};
+const cmpVal=(k,r)=>{const f=x=>x==null||isNaN(x)?null:+x;switch(k){case 'lv':return r.n.fromLevel===''?null:f(r.n.fromLevel);case 'ten':return f(yearsBetween(r.e.start));case 'pt':return f(CEO_COLS.pt(r));case 'age':return f(yearsBetween(r.e.birth));case 'g3':return f(CEO_COLS.g3(r));case 'core':return f(CEO_COLS.core(r));case 'man':return f(CEO_COLS.man(r));case 'typ':return /Fast/.test(ceoTyp(r))?1:0;case 'cur':return f(r.cur);case 'pc':return f(cmpPc(r))}return null};
+function cmpPicker(anchor,opts){const sel=new Set(CMP.items);
+  const d=ceoPop(anchor,`<div class="cfT">เลือกรายการเปรียบเทียบ (สูงสุด 8)</div><input id="cpQ" type="search" placeholder="ค้นหา…"><div id="cpL" style="max-height:280px;overflow:auto">${opts.map(o=>`<label class="cfRow"><input type="checkbox" data-k="${esc(o.k)}" ${sel.has(o.k)?'checked':''}> <span>${esc(o.label)}</span> <span class="hint">${o.rs.length}</span></label>`).join('')||'<div class="hint">ไม่มีรายการ</div>'}</div><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px"><button class="btn sm" id="cpC">ล้างที่เลือก</button><button class="btn sm pri" id="cpOk">ตกลง</button></div>`);
+  const bx=()=>Array.from(d.querySelectorAll('#cpL input[type=checkbox]'));
+  d.querySelector('#cpL').onchange=e=>{if(bx().filter(b=>b.checked).length>8){e.target.checked=false;alert('เลือกได้สูงสุด 8 รายการ')}};
+  d.querySelector('#cpQ').oninput=e=>{const q=e.target.value.trim().toLowerCase();bx().forEach(b=>{b.closest('label').style.display=!q||b.parentNode.textContent.toLowerCase().includes(q)?'':'none'})};
+  d.querySelector('#cpC').onclick=()=>bx().forEach(b=>b.checked=false);
+  d.querySelector('#cpOk').onclick=()=>{CMP.items=bx().filter(b=>b.checked).map(b=>b.dataset.k);ceoPopClose();rCeoCmp()};
+  d.querySelector('#cpQ').focus()}
+function rCeoCmp(){
+  const el=$('#v-ceo'),SH=CEO_SHOW,M=v=>v==null?'-':SH?Number(v).toLocaleString('th-TH',{maximumFractionDigits:0}):'••••';
+  const base=ceoRows(),lvOpts=Array.from(new Set(base.map(r=>String(r.n.fromLevel)).filter(x=>x!==''))).sort((a,b)=>a-b);
+  const all=base.filter(r=>CMP.lv===''||String(r.n.fromLevel)===CMP.lv).filter(r=>!CMP.typ||new RegExp(CMP.typ).test(ceoTyp(r)));
+  const dimKey={person:r=>String(r.n.empId),clv:r=>clvOf(r.e),group:r=>r.e.group||'-',line:r=>r.e.line||'-',dept:r=>r.e.dept||'-'}[CMP.dim];
+  const groups=new Map();all.forEach(r=>{const k=dimKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
+  const opts=Array.from(groups.entries()).map(([k,rs])=>({k,rs,label:CMP.dim==='person'?(rs[0].e.name||k):(k==='-'?'(ไม่ระบุ)':k)})).sort((a,b)=>a.label.localeCompare(b.label,'th'));
+  CMP.items=CMP.items.filter(k=>groups.has(k));if(!CMP.items.length)CMP.items=opts.slice(0,4).map(o=>o.k);
+  const cols=CMP.items.map(k=>opts.find(o=>o.k===k)).filter(Boolean),P=CMP.dim==='person';
+  const avg=a=>{const v=a.filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+  const cv=(k,c)=>P?cmpVal(k,c.rs[0]):avg(c.rs.map(r=>cmpVal(k,r)));
+  const cnt=(k,c)=>c.rs.filter(r=>cmpVal(k,r)!=null).length;
+  const yr=v=>v==null?'-':v.toFixed(1)+' ปี';
+  const disp=(k,c)=>{const v=cv(k,c),r=c.rs[0],e=r.e,part=!P&&v!=null&&cnt(k,c)<c.rs.length?`<div class="hint" style="font-size:11px">ข้อมูล ${cnt(k,c)}/${c.rs.length} คน</div>`:'';
+    if(k==='typ'){if(P)return `<span class="tag ${/Fast/.test(ceoTyp(r))?'warn':'ok'}">${esc(ceoTyp(r))}</span>`;const f=c.rs.filter(x=>/Fast/.test(ceoTyp(x))).length;return `<span class="tag ok">Regular ${c.rs.length-f}</span> <span class="tag warn">Fast ${f}</span>`}
+    if(v==null)return '<span class="hint">-</span>';
+    if(k==='lv')return P?`<b>L${esc(r.n.fromLevel)}</b><div class="hint" style="font-size:11.5px">${esc(r.n.fromPos||'')}</div>`:`<b>L${v.toFixed(1)}</b>${part}`;
+    if(k==='ten'||k==='pt'||k==='age')return `<b>${yr(v)}</b>${part}`;
+    if(k==='g3')return P?`<b>${fmt1(v)}</b><div style="white-space:nowrap">${g3Chips(e)}</div>`:`<b>${fmt1(v)}</b>${part}`;
+    if(k==='core'||k==='man')return P?compCell(compOf(r.n.empId,k==='core'?'core':'managerial')):`<b>${fmt1(v)}</b>${part}`;
+    if(k==='cur')return `<b>${M(v)}</b>${part}`;
+    if(k==='pc')return `<b>${SH?Math.round(v)+'%':'•••'}</b>${part}`;return ''};
+  const mets=CMP_M.filter(m=>CMP.mets.includes(m[0])),wins=cols.map(()=>0);let cmpN=0;
+  const rowsH=mets.map(([k,lab])=>{const dir=k==='typ'?0:(CMP.dir[k]||0),masked=!SH&&(k==='cur'||k==='pc'),vs=cols.map(c=>cv(k,c)),vv=vs.filter(x=>x!=null).map(x=>Math.round(x*100)/100);
+    const act=dir!==0&&!masked&&vv.length>=2&&new Set(vv).size>1,best=act?(dir>0?Math.max(...vv):Math.min(...vv)):null,worst=act&&vv.length>=3?(dir>0?Math.min(...vv):Math.max(...vv)):null;if(act)cmpN++;
+    const cells=cols.map((c,i)=>{const v=vs[i]==null?null:Math.round(vs[i]*100)/100,isB=act&&v!=null&&v===best,isW=act&&v!=null&&worst!=null&&v===worst&&v!==best;if(isB)wins[i]++;
+      return `<td style="text-align:center;vertical-align:middle;${isB?'background:#e6f7ec;box-shadow:inset 0 0 0 2px #1a9f6e;':isW?'background:#fff1f0;':''}">${isB?'<div style="font-size:11px;color:#1a9f6e;font-weight:700">★ ได้เปรียบ</div>':''}${disp(k,c)}</td>`}).join('');
+    return `<tr><th style="text-align:left;background:#f1f3f9;min-width:200px;vertical-align:middle;position:sticky;left:0;z-index:1">${esc(lab)}${k==='typ'?'':`<div style="margin-top:4px"><select data-dir="${k}" style="font-size:11.5px;padding:2px 4px;font-weight:400"><option value="1" ${dir>0?'selected':''}>▲ ยิ่งสูงยิ่งได้เปรียบ</option><option value="-1" ${dir<0?'selected':''}>▼ ยิ่งต่ำยิ่งได้เปรียบ</option><option value="0" ${dir===0?'selected':''}>– ไม่นำมาเทียบ</option></select></div>`}${masked?'<div class="hint" style="font-size:11px">กด 👁 เพื่อเปรียบเทียบ</div>':''}</th>${cells}</tr>`}).join('');
+  const top=Math.max(0,...wins);
+  const avCol=['#6366f1','#0ea5e9','#10b981','#f59e0b','#ef4444','#8b5cf6','#14b8a6','#ec4899'];
+  const ini=t=>{const x=String(t).replace(/^(นางสาว|นาย|นาง|ดร\.|Mr\.|Ms\.|Mrs\.)\s*/,'').trim();return x?x[0]:'?'};
+  const head=cols.map((c,i)=>`<th style="min-width:190px;text-align:center;vertical-align:top;background:#fff;border-bottom:3px solid ${avCol[i%8]}"><div style="width:54px;height:54px;border-radius:50%;background:${avCol[i%8]};color:#fff;font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:6px auto">${esc(ini(c.label))}</div><div style="font-size:14px">${esc(c.label)}</div><div class="hint" style="font-weight:400;font-size:12px">${P?esc(clvOf(c.rs[0].e)+' · '+(c.rs[0].e.dept||c.rs[0].e.group||'')):c.rs.length+' คน'}</div></th>`).join('');
+  const stat=cols.map(c=>{if(P){const n=c.rs[0].n;return `<td style="text-align:center"><span class="tag ${n.status==='ผ่านการพิจารณา'?'ok':n.status==='ไม่ผ่านการพิจารณา'?'bad':n.status==='เสนอแล้ว'?'warn':'pri'}">${esc(n.status)}</span>${n.status==='เสนอแล้ว'?`<div class="hint" style="font-size:11.5px">ขั้น ${stepPos(n)} ${esc(stepName(n))}</div>`:''}</td>`}
+    const m={};c.rs.forEach(r=>m[r.n.status]=(m[r.n.status]||0)+1);return `<td style="text-align:center;font-size:12px">${Object.keys(m).map(k=>`${esc(k)} <b>${m[k]}</b>`).join('<br>')}</td>`}).join('');
+  const sumRow=`<tr><th style="text-align:left;background:#eef0fb;position:sticky;left:0;z-index:1">สรุปความได้เปรียบ<div class="hint" style="font-weight:400;font-size:11.5px">จำนวนปัจจัยที่ดีที่สุด จาก ${cmpN} ปัจจัยที่นำมาเทียบ</div></th>${cols.map((c,i)=>{const lead=top>0&&wins[i]===top&&cols.length>1;return `<td style="text-align:center;background:${lead?'#fff8e1':'#eef0fb'};${lead?'box-shadow:inset 0 0 0 2px #f59e0b;':''}"><div style="font-size:20px;font-weight:800;color:${lead?'#b45309':'#334155'}">${wins[i]}<span style="font-size:12px;font-weight:400;color:#64748b"> / ${cmpN}</span></div>${lead?'<div style="color:#b45309;font-weight:700;font-size:12px">🏆 Advantage</div>':''}</td>`}).join('')}</tr>`;
+  const sel=(id,v,o)=>`<select id="${id}">${o.map(([x,t])=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+  el.innerHTML=ceoTabs()+`<div class="card"><div class="row noprint" style="align-items:flex-end;flex-wrap:wrap;gap:10px">
+    <div><label>แกน Y — เปรียบเทียบตาม</label>${sel('cmpDim',CMP.dim,[['person','ชื่อพนักงาน (รายคน)'],['clv','C-Level'],['group','กลุ่มงาน'],['line','สายงาน'],['dept','ฝ่าย']])}</div>
+    <div style="flex:0"><label>&nbsp;</label><button class="btn pri" id="cmpPick" style="white-space:nowrap">เลือกรายการ (${cols.length}/${opts.length})</button></div>
+    <div><label>Apple-to-Apple: ระดับปัจจุบัน</label>${sel('cmpLv',CMP.lv,[['','ทุกระดับ'],...lvOpts.map(x=>[x,'L'+x+' เท่านั้น'])])}</div>
+    <div><label>Apple-to-Apple: ประเภท</label>${sel('cmpTyp',CMP.typ,[['','ทุกประเภท'],['Regular','Regular เท่านั้น'],['Fast','Fast Track เท่านั้น']])}</div>
+    <div style="flex:0"><label>&nbsp;</label><button class="btn" id="cmpEye" style="white-space:nowrap">${SH?'🙈 ซ่อนเงินเดือน':'👁 แสดงเงินเดือน'}</button></div></div>
+    <div class="noprint" style="margin:10px 0 4px"><b style="font-size:13px">แกน X — ปัจจัยที่แสดง</b> <span class="hint">(กดเพื่อเปิด/ปิด)</span></div>
+    <div class="noprint" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${CMP_M.map(([k,t])=>`<button class="btn sm ${CMP.mets.includes(k)?'pri':''}" data-cm="${k}">${CMP.mets.includes(k)?'✓ ':''}${esc(t)}</button>`).join('')}</div>
+    <div class="hint" style="margin:6px 0">เปรียบเทียบ ${all.length} รายการ${CMP.lv||CMP.typ?' · <b>Apple-to-Apple</b> '+(CMP.lv?'ระดับ L'+esc(CMP.lv):'')+(CMP.typ?' · '+esc(CMP.typ):''):' (ยังไม่ได้กรองระดับ/ประเภท — แนะนำเลือกระดับเดียวกันเพื่อเทียบแบบเท่าเทียม)'} · ${P?'ค่าของแต่ละคน':'ค่าเฉลี่ยของสมาชิกในกลุ่ม'} · ★ = ดีที่สุดในปัจจัยนั้น ตามทิศทางที่ตั้งไว้ (ปรับทิศทางได้ที่หัวแถว)</div>
+    ${cols.length?`<div class="scroll"><table style="font-size:13px;border-collapse:separate;border-spacing:0"><thead><tr><th style="background:#fff;min-width:200px;position:sticky;left:0;z-index:2"></th>${head}</tr></thead><tbody>${sumRow}${rowsH}<tr><th style="text-align:left;background:#f1f3f9;position:sticky;left:0;z-index:1">สถานะการเสนอ</th>${stat}</tr></tbody></table></div>`:'<div class="hint" style="padding:20px;text-align:center">ไม่มีรายการให้เปรียบเทียบตามเงื่อนไขนี้</div>'}</div>`;
+  ceoTabBind();
+  $('#cmpDim').onchange=e=>{CMP.dim=e.target.value;CMP.items=[];rCeoCmp()};$('#cmpLv').onchange=e=>{CMP.lv=e.target.value;rCeoCmp()};$('#cmpTyp').onchange=e=>{CMP.typ=e.target.value;rCeoCmp()};
+  $('#cmpEye').onclick=()=>{CEO_SHOW=!CEO_SHOW;rCeoCmp()};$('#cmpPick').onclick=()=>cmpPicker($('#cmpPick'),opts);
+  $$('#v-ceo [data-cm]').forEach(b=>b.onclick=()=>{const k=b.dataset.cm;CMP.mets=CMP.mets.includes(k)?CMP.mets.filter(x=>x!==k):[...CMP.mets,k];cmpSave();rCeoCmp()});
+  $$('#v-ceo [data-dir]').forEach(x=>x.onchange=()=>{CMP.dir[x.dataset.dir]=+x.value;cmpSave();rCeoCmp()})}
 function ceoBind(){ceoLayout();ceoHandles();const c=$('#ceoCols');if(c)c.onclick=e=>ceoColsPop(c);const cl=$('#ceoClv');if(cl)cl.onclick=ceoClvEdit;const x=$('#ceoFclr');if(x)x.onclick=()=>{CEO_FIL={};rCeo()};
   $$('#v-ceo .cfi').forEach(b=>b.onclick=e=>{e.stopPropagation();ceoFilterPop(b,b.dataset.cf)})}
 const canCeoView=()=>!!FLOW.sup||(FLOW.mine||[]).some(r=>{const st=(db.steps||[]).find(x=>x.step_no===r.step_no);return !!st&&/ceo/i.test(st.name||'')});
@@ -912,7 +977,7 @@ const ceoTyp=(r)=>{const y=ceoYrs(r.n.empId,r.e);return y==null?(r.n.portfolioOn
 const ptYrsOf=e=>{const y=CEO_D&&CEO_D.ptN?ptYrs(CEO_D.pt[e.id]):null;return y!=null?y:yearsBetween(posSince(e).iso)};
 const ceoPt=(id,e)=>CEO_D&&CEO_D.ptN?(CEO_D.pt[id]!=null?ptShort(CEO_D.pt[id]):'-'):posTen(e);
 /* ===== แท็บ "พนักงานทั้งหมดเทียบโครงสร้าง": ใครเงินเดือนปัจจุบันยังต่ำกว่า Min ของ Band ตามระดับ/ตำแหน่งปัจจุบัน (L1–L8) ===== */
-const ceoTabs=()=>`<div class="noprint" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn ${CEO_TAB==='nom'?'pri':''}" data-ct="nom">รายการเสนอปรับ</button><button class="btn ${CEO_TAB==='all'?'pri':''}" data-ct="all">พนักงานทั้งหมดเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='chart'?'pri':''}" data-ct="chart">📊 กราฟเทียบโครงสร้าง</button></div>`;
+const ceoTabs=()=>`<div class="noprint" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn ${CEO_TAB==='nom'?'pri':''}" data-ct="nom">รายการเสนอปรับ</button><button class="btn ${CEO_TAB==='all'?'pri':''}" data-ct="all">พนักงานทั้งหมดเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='chart'?'pri':''}" data-ct="chart">📊 กราฟเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='cmp'?'pri':''}" data-ct="cmp">⚖ เปรียบเทียบ</button></div>`;
 const ceoTabBind=()=>$$('#v-ceo [data-ct]').forEach(b=>b.onclick=()=>{CEO_TAB=b.dataset.ct;rCeo()});
 function ceoAllRows(){return db.emps.filter(x=>+x.level>=1&&+x.level<=8).map(e=>{const sl=CEO_D.sal[e.id],cur=sl&&sl.salary>0?+sl.salary:null,r={e,cur,n:{toLevel:e.level,toPos:e.pos}};Object.assign(r,ceoFc(r));
   r.st=cur==null?'ไม่มีข้อมูลเงินเดือน':r.fm==null?'ไม่พบ Band ในโครงสร้าง':r.fa>0?'ต่ำกว่า Min':(r.fx!=null&&cur>r.fx)?'เกิน Max':'อยู่ใน Band';return r})}
@@ -992,6 +1057,7 @@ function rCeo(){
   if(!CEO_D){el.innerHTML='<div class="card"><div class="hint">กำลังโหลดข้อมูลสรุป…</div></div>';ceoLoad().then(()=>{if(V.cur==='ceo')rCeo()});return}
   if(CEO_TAB==='all')return rCeoAll();
   if(CEO_TAB==='chart')return rCeoChart();
+  if(CEO_TAB==='cmp')return rCeoCmp();
   const R=ceoSort(ceoFilt(ceoRows())),M=v=>v==null?'-':CEO_SHOW?Number(v).toLocaleString('th-TH',{maximumFractionDigits:0}):'••••',sg=v=>v==null?'-':CEO_SHOW?(v>0?'+':'')+Number(v).toLocaleString('th-TH',{maximumFractionDigits:0}):'••••';
   const cnt=f=>db.noms.filter(n=>!db.archived.has(n.id)&&f(n)).length;
   /* แถวรวมยอด: รวมเฉพาะรายการที่แสดงอยู่ตามตัวกรอง/ค้นหาปัจจุบัน */
