@@ -174,14 +174,14 @@ function parseCompetency(buf){
   if(!found)throw new Error('ไม่พบชีต Core / Managerial');
   return{byEmp:out,heads};
 }
-/* ไฟล์ "รายงานสรุปผลการประเมิน Competency-Final" (ชีตเดียว ประเมินผล+Bonus): B=รหัส · AP=Core (เศษส่วน ×100) · AS=Managerial (นับเมื่อน้ำหนัก AR>0) · BC=เกรดปี (คำนวณจาก BB) */
+/* ไฟล์ "รายงานสรุปผลการประเมิน Competency-Final" (ชีตเดียว ประเมินผล+Bonus): B=รหัส · AP=Core (เศษส่วน ×100) · AS=Managerial (ทุกคนที่มีค่า) · BC=เกรดปี (คำนวณจาก BB) */
 const CF_GR=sc=>sc>=80?'A':sc>=70?'B':sc>=60?'C':sc>=50?'D':'E';
 function compFinalRows(aoa,year){
   const idOf=v=>{const s=String(v??'').trim();return /^\d+$/.test(s)&&s.length<5?s.padStart(5,'0'):s},n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
   const comp={},gr={};let nc=0,nm=0;
   aoa.forEach(r=>{const id=idOf(r[1]);if(!/^\d{3,}$/.test(id))return;const o={};
     const c=n(r[41]),wc=n(r[40]);if(c!=null&&(wc==null||wc>0)){const sc=Math.round(c*10000)/100;o.core={score:sc,grade:CF_GR(sc)};nc++}
-    const m=n(r[44]),wm=n(r[43]);if(m!=null&&wm!=null&&wm>0){const sc=Math.round(m*10000)/100;o.managerial={score:sc,grade:CF_GR(sc)};nm++}
+    const m=n(r[44]),wm=n(r[43]);if(m!=null){const sc=Math.round(m*10000)/100;o.managerial={score:sc,grade:CF_GR(sc)};nm++}
     if(o.core||o.managerial)comp[id]=o;
     const g=String(r[74]??'').trim().toUpperCase();if(/^[A-D][+-]?$/.test(g)){const ts=n(r[73]);gr[id]=(g==='B'&&ts!=null&&ts>=0.693-1e-9)?'B+':g}});
   return{comp,gr,nc,nm}
