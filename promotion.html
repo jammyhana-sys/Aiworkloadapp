@@ -208,7 +208,7 @@ function gradeOverrideApply(ov){if(!ov)return;(db.emps||[]).forEach(e=>{Object.k
 const GF_GR=x=>x>=0.8-1e-9?'A':x>=0.7-1e-9?'B+':x>=0.6-1e-9?'B':x>=0.5-1e-9?'C':'D';
 function gfRows(aoa){
   const idOf=v=>{const s=String(v??'').trim();return /^\d+$/.test(s)&&s.length<5?s.padStart(5,'0'):s},gr={};let mism=0;
-  if(!(aoa[1]&&/total\s*score/i.test(String(aoa[1][12]||''))))return null;
+  if(!aoa.slice(0,8).some(r=>/total\s*score/i.test(String(r[12]||''))))return null;
   aoa.forEach(r=>{const id=idOf(r[1]);if(!/^\d{3,}$/.test(id))return;const m=parseFloat(r[12]);if(isNaN(m))return;const g=GF_GR(m);gr[id]=g;const n=String(r[13]??'').trim().toUpperCase();if(n&&n!==g)mism++});
   return{gr,mism}
 }
