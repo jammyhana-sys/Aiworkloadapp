@@ -174,7 +174,55 @@ function parseCompetency(buf){
   if(!found)throw new Error('ไม่พบชีต Core / Managerial');
   return{byEmp:out,heads};
 }
+/* ไฟล์ "รายงานสรุปผลการประเมิน Competency-Final" (ชีตเดียว ประเมินผล+Bonus): B=รหัส · AP=Core (เศษส่วน ×100) · AS=Managerial (นับเมื่อน้ำหนัก AR>0) · BC=เกรดปี (คำนวณจาก BB) */
+const CF_GR=sc=>sc>=80?'A':sc>=70?'B':sc>=60?'C':sc>=50?'D':'E';
+function compFinalRows(aoa,year){
+  const idOf=v=>{const s=String(v??'').trim();return /^\d+$/.test(s)&&s.length<5?s.padStart(5,'0'):s},n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
+  const comp={},gr={};let nc=0,nm=0;
+  aoa.forEach(r=>{const id=idOf(r[1]);if(!/^\d{3,}$/.test(id))return;const o={};
+    const c=n(r[41]),wc=n(r[40]);if(c!=null&&(wc==null||wc>0)){const sc=Math.round(c*10000)/100;o.core={score:sc,grade:CF_GR(sc)};nc++}
+    const m=n(r[44]),wm=n(r[43]);if(m!=null&&wm!=null&&wm>0){const sc=Math.round(m*10000)/100;o.managerial={score:sc,grade:CF_GR(sc)};nm++}
+    if(o.core||o.managerial)comp[id]=o;
+    const g=String(r[74]??'').trim().toUpperCase();if(/^[A-D][+-]?$/.test(g)){const ts=n(r[73]);gr[id]=(g==='B'&&ts!=null&&ts>=0.693-1e-9)?'B+':g}});
+  return{comp,gr,nc,nm}
+}
+function compFinalParse(buf,year){
+  if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
+  const wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
+  return compFinalRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false}),year)
+}
+function compIsFinal(buf){try{const wb=XLSX.read(buf,{type:'array',bookSheets:true});return !wb.SheetNames.some(s=>/^(core|managerial)$/i.test(s.trim()))}catch(_){return false}}
+async function compFinalImport(buf,name,year){
+  if(!(CAN.manage&&CAN.all))throw new Error('ต้องมีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด');
+  const f=compFinalParse(buf,year),ids=Object.keys(f.comp);if(!ids.length)throw new Error('ไม่พบคะแนน Core/Managerial ในไฟล์ (ต้องเป็นชีตเดียวที่มีรหัสพนักงานคอลัมน์ B, Core คอลัมน์ AP, Managerial คอลัมน์ AS)');
+  const old=await sb.from('promo_competency').select('emp_id,data').eq('year',year).range(0,9999);if(old.error)throw old.error;const om={};(old.data||[]).forEach(x=>om[x.emp_id]=x.data||{});
+  const now=new Date().toISOString(),rows=ids.map(id=>{const d={},o=om[id]||{};['core','managerial'].forEach(k=>{const nw=f.comp[id][k];if(!nw)return;const p=o[k]||{};d[k]={score:nw.score,grade:nw.grade,by:p.by||{id:'',name:'',pos:'',level:''},items:(p.score!=null&&Math.abs(+p.score-nw.score)<0.01&&p.items)||[]}});return{emp_id:id,year,data:d,updated_at:now}});
+  const d=await sb.from('promo_competency').delete().eq('year',year);if(d.error)throw d.error;
+  for(let i=0;i<rows.length;i+=60){const ins=await sb.from('promo_competency').insert(rows.slice(i,i+60));if(ins.error)throw ins.error}
+  const c2=await sb.from('promo_config').upsert({k:'competency_meta',data:{file:name,year,at:now,n:ids.length,fmt:'final'},updated_at:now});if(c2.error)throw c2.error;
+  let gN=0;const gk=Object.keys(f.gr);if(gk.length){const cur=await sb.from('promo_config').select('data').eq('k','grade_override').range(0,0);const base=(!cur.error&&cur.data&&cur.data[0]&&cur.data[0].data)||{};base[year]={...(base[year]||{}),...f.gr};const u=await sb.from('promo_config').upsert({k:'grade_override',data:base,updated_at:now});if(u.error)throw u.error;gN=gk.length;gradeOverrideApply(base)}
+  await loadComp();const known=new Set(db.emps.map(e=>e.id));return{n:ids.length,core:f.nc,man:f.nm,g:gN,unmatched:ids.filter(i=>!known.has(i)).length}
+}
+function gradeOverrideApply(ov){if(!ov)return;(db.emps||[]).forEach(e=>{Object.keys(ov).forEach(y=>{const g=ov[y][e.id];if(g){e.grades=e.grades||{};e.grades[y]=g}})})}
+/* ไฟล์ "ตารางประเมินผลงาน 2568 Final (ระดับ 1-8)": B=รหัส · M=Total Score → เกรด final (A≥0.80 · B+≥0.70 · B≥0.60 · C≥0.50 · ต่ำกว่า D) ทับเกรดปีนั้นของคนที่อยู่ในไฟล์ */
+const GF_GR=x=>x>=0.8-1e-9?'A':x>=0.7-1e-9?'B+':x>=0.6-1e-9?'B':x>=0.5-1e-9?'C':'D';
+function gfRows(aoa){
+  const idOf=v=>{const s=String(v??'').trim();return /^\d+$/.test(s)&&s.length<5?s.padStart(5,'0'):s},gr={};let mism=0;
+  if(!(aoa[1]&&/total\s*score/i.test(String(aoa[1][12]||''))))return null;
+  aoa.forEach(r=>{const id=idOf(r[1]);if(!/^\d{3,}$/.test(id))return;const m=parseFloat(r[12]);if(isNaN(m))return;const g=GF_GR(m);gr[id]=g;const n=String(r[13]??'').trim().toUpperCase();if(n&&n!==g)mism++});
+  return{gr,mism}
+}
+function gfParse(buf){if(!window.XLSX)return null;try{const wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];return gfRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false}))}catch(_){return null}}
+async function gfImport(f,name,year){
+  const ids=Object.keys(f.gr);if(!ids.length)throw new Error('ไม่พบคะแนน Total Score (คอลัมน์ M) ในไฟล์');const now=new Date().toISOString();
+  const cur=await sb.from('promo_config').select('data').eq('k','grade_override').range(0,0);const base=(!cur.error&&cur.data&&cur.data[0]&&cur.data[0].data)||{};base[year]={...(base[year]||{}),...f.gr};
+  const u=await sb.from('promo_config').upsert({k:'grade_override',data:base,updated_at:now});if(u.error)throw u.error;gradeOverrideApply(base);
+  const known=new Set(db.emps.map(e=>e.id)),cnt={};Object.values(f.gr).forEach(g=>cnt[g]=(cnt[g]||0)+1);
+  return{n:0,core:0,man:0,g:ids.length,gf:true,cnt,mism:f.mism,unmatched:ids.filter(i=>!known.has(i)).length}
+}
 async function compImport(buf,name,year){
+  {const gf=gfParse(buf);if(gf&&Object.keys(gf.gr).length){if(!(CAN.manage&&CAN.all))throw new Error('ต้องมีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด');return gfImport(gf,name,year)}}
+  if(compIsFinal(buf))return compFinalImport(buf,name,year);
   if(!(CAN.manage&&CAN.all))throw new Error('ต้องมีสิทธิ์จัดการและขอบเขตข้อมูลทั้งหมด');
   const r=parseCompetency(buf),ids=Object.keys(r.byEmp);if(!ids.length)throw new Error('ไม่พบข้อมูลผู้ถูกประเมิน');
   const known=new Set(db.emps.map(e=>e.id)),rows=ids.map(id=>({emp_id:id,year,data:r.byEmp[id],updated_at:new Date().toISOString()}));
@@ -455,6 +503,7 @@ async function loadAll(){
   const all=async t=>{const r=await sb.from(t).select('*').range(0,9999);if(r.error)throw r.error;return r.data||[]};
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
   db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await Promise.all([loadFlow(),loadLogs(),loadComp(),loadTrain(),loadJd(),loadIdp(),loadPf()]);   /* โหลดขนานกัน (เดิมรอทีละตาราง) */
+  try{const go=(C.find(x=>x.k==='grade_override')||{}).data;gradeOverrideApply(go)}catch(_){}
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const rt=C.find(x=>x.k==='retention');db.retention=rt?rt.data:null}{const ps=C.find(x=>x.k==='pf_steps');db.pfsteps=ps?ps.data:null}{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
 }
 /* ===== ธรรมาภิบาลข้อมูล: Audit log · จำกัดการส่งออก · ประกาศความเป็นส่วนตัว/ความยินยอม · ระยะเวลาเก็บข้อมูล (v373) ===== */
@@ -3329,7 +3378,7 @@ function rData(){
     <div id="oprev" class="hint" style="margin-top:10px"></div>
     ${db.orders.length?`<div style="margin-top:12px"><b>ประกาศที่นำเข้าแล้ว</b>${db.orders.map(o=>`<div class="bar"><span class="n" style="min-width:140px">${esc(o.no)}${o.kind?` <span class="tag">${esc(o.kind)}</span>`:''}</span><span>${o.entries.length} คน · มีผล ${esc(o.date)}</span><button class="btn sm bad" data-odel="${esc(o.key||o.no)}">ลบ</button></div>`).join('')}</div>`:''}</div>`:''}
   ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าผลประเมิน Competency (.xlsx)</h2>
-    <div class="hint" style="margin-bottom:10px">ไฟล์ "รายงานสรุปผลการประเมิน Competency" (ชีต <b>Core</b> และ <b>Managerial</b>) — จับคู่กับพนักงานด้วยรหัสผู้ถูกประเมิน เก็บคะแนนรวม เกรด ผู้ประเมิน และคะแนนรายข้อ · นำเข้าซ้ำในปีเดียวกันจะแทนที่ข้อมูลปีนั้น</div>
+    <div class="hint" style="margin-bottom:10px">ไฟล์ "รายงานสรุปผลการประเมิน Competency" (ชีต <b>Core</b> และ <b>Managerial</b>) หรือไฟล์ <b>เกรด Final ระดับ 1-8</b> (รหัส=B · Total Score=M → เกรด A≥0.80 · B+≥0.70 · B≥0.60 · C≥0.50 · D — ต้องบันทึกสำเนาที่ไม่ตั้งรหัสผ่าน) หรือไฟล์ <b>Final</b> ชีตเดียว (รหัส=B · Core=AP · Managerial=AS · เกรดปี=BW (ผลจากคะแนน BV) และแยก B+ เมื่อ BV ≥ 0.693 — คะแนน ×100 และคิดเกรด A≥80 · B≥70 · C≥60 · D≥50 · E) — จับคู่กับพนักงานด้วยรหัสผู้ถูกประเมิน เก็บคะแนนรวม เกรด ผู้ประเมิน และคะแนนรายข้อ · นำเข้าซ้ำในปีเดียวกันจะแทนที่ข้อมูลปีนั้น</div>
     <div class="row" style="align-items:end"><div style="flex:2"><label>ไฟล์ Excel</label><input type="file" id="cpx" accept=".xlsx,.xls"></div><div><label>ปีที่ประเมิน (พ.ศ.)</label><input id="cpy" type="number" value="2568"></div></div>
     <div id="cpmsg" class="hint" style="margin-top:10px">${db.compYear?`ข้อมูลปัจจุบัน: ปี ${db.compYear} · ${Object.keys(db.comp).length} คน`:'ยังไม่เคยนำเข้า'}</div></div>`:''}
   ${CAN.manage&&CAN.all?`<div class="card"><h2>นำเข้าอายุงานในตำแหน่งปัจจุบัน (.xlsx)</h2>
@@ -3369,7 +3418,7 @@ function rData(){
   ${legacyCard}`;
   if($('#cpx'))$('#cpx').onchange=async e=>{const f=e.target.files[0];if(!f)return;const m=$('#cpmsg');m.textContent='กำลังอ่านไฟล์และบันทึกขึ้นระบบกลาง…';
     try{const y=+$('#cpy').value||2568;const r=await compImport(await f.arrayBuffer(),f.name,y);
-      m.innerHTML=`<span style="color:var(--ok)">✓ นำเข้าสำเร็จ ปี ${y}: ผู้ถูกประเมิน ${r.n} คน (Core ${r.core} · Managerial ${r.man})${r.unmatched?` · <span style="color:var(--warn)">ไม่พบในรายชื่อพนักงาน ${r.unmatched} คน</span>`:''}</span>`}
+      m.innerHTML=`<span style="color:var(--ok)">✓ นำเข้าสำเร็จ ปี ${y}: ${r.gf?`ไฟล์เกรด Final (Total Score → เกรด): ${Object.entries(r.cnt).sort().map(([g,c])=>g+' '+c).join(' · ')}${r.mism?` · <span style="color:var(--warn)">ต่างจากคอลัมน์ Grade ในไฟล์ ${r.mism} คน</span>`:''}`:`ผู้ถูกประเมิน ${r.n} คน (Core ${r.core} · Managerial ${r.man})`}${r.g?` · อัปเดตเกรดปี ${y} ${r.g} คน`:''}${r.unmatched?` · <span style="color:var(--warn)">ไม่พบในรายชื่อพนักงาน ${r.unmatched} คน</span>`:''}</span>`}
     catch(er){m.innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}${/promo_competency/.test((er&&er.message)||'')?' (ยังไม่ได้รัน supabase_update_hub62.sql)':''}</span>`}};
   if($('#ptx')){const pm=$('#ptmsg');
     sb.from('promo_config').select('*').eq('k','pos_tenure_q').then(r=>{const d=!r.error&&r.data&&r.data[0]&&r.data[0].data;pm.textContent=d?`ข้อมูลปัจจุบัน: ${d.n} คน · ${d.file} · นำเข้า ${new Date(d.at).toLocaleString('th-TH')}`:'ยังไม่เคยนำเข้า'});
