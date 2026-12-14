@@ -189,7 +189,7 @@ function compFinalRows(aoa,year){
 function compFinalParse(buf,year){
   if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
   const wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
-  return compFinalRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false}),year)
+  return compFinalRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false,range:{s:{r:0,c:0},e:XLSX.utils.decode_range(ws['!ref']||'A1').e}}),year)
 }
 function compIsFinal(buf){try{const wb=XLSX.read(buf,{type:'array',bookSheets:true});return !wb.SheetNames.some(s=>/^(core|managerial)$/i.test(s.trim()))}catch(_){return false}}
 async function compFinalImport(buf,name,year){
@@ -212,7 +212,7 @@ function gfRows(aoa){
   aoa.forEach(r=>{const id=idOf(r[1]);if(!/^\d{3,}$/.test(id))return;const m=parseFloat(r[12]);if(isNaN(m))return;const g=GF_GR(m);gr[id]=g;const n=String(r[13]??'').trim().toUpperCase();if(n&&n!==g)mism++});
   return{gr,mism}
 }
-function gfParse(buf){if(!window.XLSX)return null;try{const wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];return gfRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false}))}catch(_){return null}}
+function gfParse(buf){if(!window.XLSX)return null;try{const wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];return gfRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false,range:{s:{r:0,c:0},e:XLSX.utils.decode_range(ws['!ref']||'A1').e}}))}catch(_){return null}}
 async function gfImport(f,name,year){
   const ids=Object.keys(f.gr);if(!ids.length)throw new Error('ไม่พบคะแนน Total Score (คอลัมน์ M) ในไฟล์');const now=new Date().toISOString();
   const cur=await sb.from('promo_config').select('data').eq('k','grade_override').range(0,0);const base=(!cur.error&&cur.data&&cur.data[0]&&cur.data[0].data)||{};base[year]={...(base[year]||{}),...f.gr};
