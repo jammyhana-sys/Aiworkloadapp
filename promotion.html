@@ -920,7 +920,7 @@ function rCeoCmp(again){
     if(k==='ten'||k==='pt'||k==='age')return `<b>${yr(v)}</b>${part}`;
     if(k==='g3')return P?`<b>${fmt1(v)}</b><div style="white-space:nowrap">${g3Chips(e)}</div>`:`<b>${fmt1(v)}</b>${part}`;
     if(k==='core'||k==='man')return P?compCell(compOf(r.n.empId,k==='core'?'core':'managerial')):`<b>${fmt1(v)}</b>${part}`;
-    if(k==='s1'||k==='s2'||k==='s3'){if(!P)return `<b>${v.toFixed(1)}</b>/5 <span style="color:#f59e0b">${'★'.repeat(Math.round(v))}${'☆'.repeat(5-Math.round(v))}</span>${part}`;const g=((CEO_D&&CEO_D.sg)||{})[r.n.empId]||{},why=g[k+'r'];return `<span style="color:#f59e0b;font-size:15px">${'★'.repeat(Math.round(v))}${'☆'.repeat(5-Math.round(v))}</span> <b>${v}/5</b>${why?`<div class="hint" style="font-size:11.5px;text-align:left;margin-top:3px">${esc(cTrunc(why,110))}</div>`:''}`}
+    if(k==='s1'||k==='s2'||k==='s3'){if(!P)return `<b>${v.toFixed(1)}</b>/5 <span style="color:#f59e0b">${'★'.repeat(Math.round(v))}${'☆'.repeat(5-Math.round(v))}</span>${part}`;const g=((CEO_D&&CEO_D.sg)||{})[r.n.empId]||{},why=g[k+'r'];return `<span style="color:#f59e0b;font-size:15px">${'★'.repeat(Math.round(v))}${'☆'.repeat(5-Math.round(v))}</span> <b>${v}/5</b>${why?`<div class="hint" title="${esc(why)}" style="font-size:11.5px;text-align:left;margin-top:3px;cursor:help">${esc(cTrunc(why,110))}</div>`:''}`}
     if(k==='cur')return `<b>${M(v)}</b>${part}`;
     if(k==='pc')return `<b>${SH?Math.round(v)+'%':'•••'}</b>${part}`;return ''};
   const mets=CMP_M.filter(m=>CMP.mets.includes(m[0])),wins=cols.map(()=>0),rk=cols.map(()=>[]),LW=Math.min(300,Math.max(150,CMP.w._l||200)),avail=Math.max(600,(el.clientWidth||innerWidth)-56),fitW=Math.max(104,Math.min(260,Math.floor((avail-LW-6)/Math.max(1,cols.length)))),widths=cols.map(c=>CMP.w[c.k]||fitW);let cmpN=0;const medal=r=>r===1?'🥇 Gold':r===2?'🥈 Silver':r===3?'🥉 Bronze':'R'+r;
@@ -942,7 +942,7 @@ function rCeoCmp(again){
     const m={};c.rs.forEach(r=>m[r.n.status]=(m[r.n.status]||0)+1);return `<td style="text-align:center;font-size:12px">${Object.keys(m).map(k=>`${esc(k)} <b>${m[k]}</b>`).join('<br>')}</td>`}).join('');
   const st1=activeSteps()[0]||{},s1Of=n=>{const L=(db.log||[]).filter(x=>x.nom_id===n.id&&x.action==='approve'&&x.step_no===st1.step_no&&String(x.note||'').trim());return L[L.length-1]||null},dt=x=>{const d=new Date(x);return isNaN(d)?'':d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})};
   const pwOf=n=>{const w=String(n.why||'').trim(),x=/Fast/.test(ceoTyp({n,e:empOf(n.empId)||{}}))&&String(n.exc||'').trim()?String(n.exc).trim():'';return {w,x}};
-  const rsBlock=(r,full)=>{const n=r.n,{w,x}=pwOf(n),g=s1Of(n),cut=t=>full?esc(t):esc(cTrunc(t,160));
+  const rsBlock=(r,full)=>{const n=r.n,{w,x}=pwOf(n),g=s1Of(n),cut=t=>`<span title="${esc(t)}">${full?esc(t):esc(cTrunc(t,160))}</span>`;
     const gen=g&&/^(ผู้เสนอเป็นผู้อนุมัติขั้นที่ 1|approved)/i.test(String(g.note||'').trim());
     const p=(w||x)?`<div style="color:#4338ca;font-weight:700;font-size:11.5px">✍ ผู้เสนอ${n.by?' ('+esc(n.by)+')':''} — ก่อนขออนุมัติ</div><div style="white-space:pre-wrap;word-break:break-word">${w?cut(w):''}${x?`${w?'\n':''}<i>กรณีพิเศษ (Fast Track): </i>${cut(x)}`:''}</div>`:`<div class="hint" style="font-size:11.5px">✍ ผู้เสนอ: ยังไม่ได้ระบุเหตุผล</div>`;
     const ap=g?`<div style="color:#0f766e;font-weight:700;font-size:11.5px;margin-top:6px;padding-top:5px;border-top:1px dashed #cbd5e1">✔ ผู้อนุมัติขั้น 1 — ตอนอนุมัติ</div><div style="white-space:pre-wrap;word-break:break-word">${cut(g.note)}</div><div class="hint" style="font-size:11.5px;margin-top:2px">— ${esc(g.by_name||g.by_emp||'')}${g.at?' · '+dt(g.at):''}${gen?' (ข้อความอัตโนมัติ)':''}</div>`:`<div class="hint" style="font-size:11.5px;margin-top:6px">✔ ผู้อนุมัติขั้น 1: ยังไม่มีความเห็น</div>`;
@@ -1000,6 +1000,13 @@ function rCeoCmp(again){
       h.onmousedown=e=>{e.preventDefault();h._d=1;const x0=e.clientX,w0=parseInt(cg[i].style.width);const mv=ev=>{const w=Math.max(80,Math.round(w0+ev.clientX-x0));CMP.w[k]=w;cg[i].style.width=w+'px';tot()},up=()=>{h._d=0;h.style.borderRightColor='transparent';document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);cmpSave()};document.addEventListener('mousemove',mv);document.addEventListener('mouseup',up)};
       th.style.position=th.style.position||'relative';th.appendChild(h)})}}
 /* ===== วิเคราะห์ผลงาน (ข้อ 2) เชิงกลยุทธ์ S1/S2/S3 — ส่งออกแพ็กผลงาน → วิเคราะห์ให้คะแนน 1–5 → นำเข้า promo_config k='strategy_rating' ===== */
+/* tooltip แบบขึ้นทันที (แทน title ของเบราว์เซอร์) เฉพาะหน้าผู้บริหาร #v-ceo */
+(()=>{let tp=null,cur=null,tx='';const pos=e=>{if(!tp)return;const w=tp.offsetWidth,h=tp.offsetHeight;let x=e.clientX+14,y=e.clientY+16;if(x+w>innerWidth-8)x=Math.max(8,e.clientX-w-14);if(y+h>innerHeight-8)y=Math.max(8,e.clientY-h-12);tp.style.left=x+'px';tp.style.top=y+'px'};
+const hide=()=>{if(tp)tp.style.display='none';if(cur){if(cur.isConnected&&!cur.hasAttribute('title'))cur.setAttribute('title',tx);cur=null}};
+document.addEventListener('mouseover',e=>{const t=e.target.closest&&e.target.closest('#v-ceo [title]');if(!t||t===cur)return;hide();const v=t.getAttribute('title');if(!v)return;cur=t;tx=v;t.removeAttribute('title');if(!tp){tp=document.createElement('div');tp.style.cssText='position:fixed;z-index:99999;max-width:380px;background:#1e293b;color:#f8fafc;padding:9px 12px;border-radius:9px;font-size:12.5px;line-height:1.55;box-shadow:0 8px 24px rgba(15,23,42,.3);pointer-events:none;white-space:pre-wrap;word-break:break-word;border-left:3px solid #818cf8';document.body.appendChild(tp)}tp.textContent=v;tp.style.display='block';pos(e)});
+document.addEventListener('mousemove',e=>{if(cur)pos(e)});
+document.addEventListener('mouseout',e=>{if(cur&&!cur.contains(e.relatedTarget))hide()});
+document.addEventListener('mousedown',hide);document.addEventListener('scroll',hide,true)})();
 const SG_RUBRIC=`เกณฑ์ให้คะแนน 1–5 ต่อกลยุทธ์ (Corp. Strategy)
 S1 การสร้างรายได้ (Revenue): ยอดขาย/รายได้ใหม่ ลูกค้าใหม่ มูลค่างาน Margin
 S2 การลดค่าใช้จ่าย (Cost): ลดต้นทุน ประหยัดงบ เพิ่มประสิทธิภาพ ลดความสูญเสีย/ความเสี่ยง
