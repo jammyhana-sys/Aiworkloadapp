@@ -1157,7 +1157,7 @@ const ceoTyp=(r)=>{const y=ceoYrs(r.n.empId,r.e);return y==null?(r.n.portfolioOn
 const ptYrsOf=e=>{const y=CEO_D&&CEO_D.ptN?ptYrs(CEO_D.pt[e.id]):null;return y!=null?y:yearsBetween(posSince(e).iso)};
 const ceoPt=(id,e)=>CEO_D&&CEO_D.ptN?(CEO_D.pt[id]!=null?ptShort(CEO_D.pt[id]):'-'):posTen(e);
 /* ===== แท็บ "พนักงานทั้งหมดเทียบโครงสร้าง": ใครเงินเดือนปัจจุบันยังต่ำกว่า Min ของ Band ตามระดับ/ตำแหน่งปัจจุบัน (L1–L8) ===== */
-const ceoTabs=()=>`<div class="noprint" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn ${CEO_TAB==='nom'?'pri':''}" data-ct="nom">รายการเสนอปรับ</button><button class="btn ${CEO_TAB==='all'?'pri':''}" data-ct="all">พนักงานทั้งหมดเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='chart'?'pri':''}" data-ct="chart">📊 กราฟเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='cmp'?'pri':''}" data-ct="cmp">⚖ เปรียบเทียบ</button></div>`;
+const ceoTabs=()=>`<div class="noprint" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn ${CEO_TAB==='nom'?'pri':''}" data-ct="nom">รายการเสนอปรับ</button><button class="btn ${CEO_TAB==='all'?'pri':''}" data-ct="all">พนักงานทั้งหมดเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='chart'?'pri':''}" data-ct="chart">📊 กราฟเทียบโครงสร้าง</button><button class="btn ${CEO_TAB==='cmp'?'pri':''}" data-ct="cmp">⚖ เปรียบเทียบ</button><button class="btn ${CEO_TAB==='hire'?'pri':''}" data-ct="hire">🧑‍💼 เทียบผู้สมัครใหม่</button></div>`;
 const ceoTabBind=()=>$$('#v-ceo [data-ct]').forEach(b=>b.onclick=()=>{CEO_TAB=b.dataset.ct;rCeo()});
 function ceoAllRows(){return db.emps.filter(x=>+x.level>=1&&+x.level<=8).map(e=>{const sl=CEO_D.sal[e.id],cur=sl&&sl.salary>0?+sl.salary:null,r={e,cur,n:{toLevel:e.level,toPos:e.pos}};Object.assign(r,ceoFc(r));
   r.st=cur==null?'ไม่มีข้อมูลเงินเดือน':r.fm==null?'ไม่พบ Band ในโครงสร้าง':r.fa>0?'ต่ำกว่า Min':(r.fx!=null&&cur>r.fx)?'เกิน Max':'อยู่ใน Band';return r})}
@@ -1188,6 +1188,87 @@ function rCeoAll(){
     const rows=R.map((r,i)=>({'#':i+1,รหัส:r.e.id,'ชื่อ-สกุล':r.e.name||'',สังกัด:[r.e.group,r.e.line,r.e.dept,r.e.section].filter(Boolean).join(' › '),ตำแหน่งปัจจุบัน:r.e.pos,Level:r.e.level,เงินเดือนปัจจุบัน:r.cur==null?'':r.cur,Band:r.fb||'','Min โครงสร้าง':r.fm==null?'':r.fm,'Max โครงสร้าง':r.fx==null?'':r.fx,'ต้องปรับเข้า Min (บาท)':r.fa==null?'':r.fa,'ปรับ %':r.fa==null||!r.cur?'':+(r.fa/r.cur*100).toFixed(2),'Percentile ใน Band':ceoPcOf(r.cur,r)==null?'':Math.round(ceoPcOf(r.cur,r)),สถานะ:r.st}));
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'เทียบโครงสร้าง');XLSX.writeFile(wb,'พนักงานเทียบโครงสร้างเงินเดือน.xlsx')}}
 /* ===== แท็บกราฟ: Salary Structure Min / Mid / Max เทียบเงินเดือนปัจจุบัน แยกตาม Level (Band) · กรองกลุ่มงาน/สายงาน/ฝ่าย ===== */
+/* ===== เทียบผู้สมัครใหม่ (จ้างพนักงานเข้าใหม่) กับโครงสร้างเงินเดือน + พนักงานปัจจุบันใน Level เดียวกัน (Internal equity) · ข้อมูลผู้สมัครเก็บใน sessionStorage ของเบราว์เซอร์เท่านั้น (ปิดแท็บแล้วหาย) ไม่ส่งขึ้นระบบ ===== */
+const HIRE_EDU=[['','—'],['1','ม.3'],['2','ปวช./ม.6'],['3','ปวส.'],['4','ป.ตรี'],['5','ป.โท'],['6','ป.เอก']],HIRE_W=[['exp','ประสบการณ์ที่เกี่ยวข้อง','ยิ่งมากยิ่งดี'],['edu','วุฒิการศึกษา','ยิ่งสูงยิ่งดี'],['tech','ความสามารถเชิงเทคนิค (สัมภาษณ์ 1–5)','ยิ่งมากยิ่งดี'],['beh','พฤติกรรม/ความเหมาะสม (สัมภาษณ์ 1–5)','ยิ่งมากยิ่งดี'],['val','ความคุ้มค่า (ตำแหน่งเงินที่เสนอใน Band)','ยิ่งต่ำยิ่งดี']];
+const HIRE=(()=>{let o=null;try{o=JSON.parse(sessionStorage.getItem('hire_cmp')||'null')}catch(_){}return o||{lv:'',band:'',pos:'',sameDept:false,dept:'',wt:{exp:25,edu:10,tech:30,beh:20,val:15},cands:[{},{},{}]}})();
+const hireSave=()=>{try{sessionStorage.setItem('hire_cmp',JSON.stringify(HIRE))}catch(_){}};
+function rCeoHire(){
+  const el=$('#v-ceo'),SH=CEO_SHOW,fn=v=>v==null||isNaN(v)?'-':SH?Math.round(v).toLocaleString('th-TH'):'••••',inp=v=>v==null||v===''?null:(isNaN(+v)?null:+v);
+  const str=((CEO_D&&CEO_D.str)||[]).filter(b=>b.min!=null),lvs=[...new Set(str.map(b=>+b.level))].sort((a,b)=>a-b);
+  if(!HIRE.lv||!lvs.includes(+HIRE.lv))HIRE.lv=String(lvs.includes(4)?4:(lvs[0]||''));
+  const lv=+HIRE.lv,bl=str.filter(b=>+b.level===lv).sort((a,b)=>String(a.band).localeCompare(String(b.band))),rq=reqOf(lv),posOpts=rq?rq.posTh:[];
+  if(!posOpts.includes(HIRE.pos))HIRE.pos=posOpts[0]||'';
+  const dflt=ceoFc({n:{toLevel:lv,toPos:HIRE.pos},cur:null}).fb;if(!bl.some(b=>String(b.band)===HIRE.band))HIRE.band=dflt||(bl[0]?String(bl[0].band):'');
+  const bd=bl.find(b=>String(b.band)===HIRE.band)||null,mn=bd?+bd.min:null,md=bd&&bd.mid!=null?+bd.mid:null,mx=bd&&bd.max!=null?+bd.max:null;
+  const emps=db.emps.filter(e=>+e.level===lv),depts=[...new Set(emps.map(e=>e.dept).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
+  const peers=emps.filter(e=>(!HIRE.sameDept||!HIRE.dept||e.dept===HIRE.dept)).map(e=>({e,s:+((CEO_D.sal[e.id]||{}).salary)||0,t:yearsBetween(e.start)})).filter(x=>x.s>0);
+  const sv=peers.map(x=>x.s).sort((a,b)=>a-b),qt=(a,p)=>{if(!a.length)return null;const i=(a.length-1)*p,f=Math.floor(i),c=Math.ceil(i);return a[f]+(a[c]-a[f])*(i-f)};
+  const st={n:sv.length,min:sv[0],q1:qt(sv,.25),med:qt(sv,.5),avg:sv.length?sv.reduce((a,b)=>a+b,0)/sv.length:null,q3:qt(sv,.75),max:sv[sv.length-1]};
+  const C=HIRE.cands.map((c,i)=>{const exp=inp(c.exp),cur=inp(c.cur),ask=inp(c.ask),off=inp(c.offer),pc=v=>v!=null&&mn!=null&&mx!=null&&mx>mn?(v-mn)/(mx-mn)*100:null;
+    const below=off!=null&&sv.length?sv.filter(x=>x<off).length:null,older=off!=null&&exp!=null?peers.filter(x=>x.s<off&&x.t!=null&&x.t>exp).length:null;
+    const near=exp!=null?peers.filter(x=>x.t!=null&&Math.abs(x.t-exp)<=2).map(x=>x.s).sort((a,b)=>a-b):[],ref=near.length>=3?near:sv,lo=qt(ref,.25),hi=qt(ref,.75);
+    return{i,c,name:c.name||('ผู้สมัคร '+(i+1)),exp,edu:inp(c.edu),cur,ask,off,tech:inp(c.tech),beh:inp(c.beh),offPc:pc(off),askPc:pc(ask),compa:off!=null&&md?off/md*100:null,below,older,rec:lo!=null?[Math.max(mn||0,lo),hi!=null?(mx!=null?Math.min(mx,hi):hi):hi]:null,refN:ref.length,nearUsed:near.length>=3,inc:off!=null&&cur?(off-cur)/cur*100:null}});
+  const nz=(k)=>{const v=C.map(x=>x[k]),ok=v.filter(x=>x!=null);if(!ok.length)return C.map(()=>null);const a=Math.min(...ok),b=Math.max(...ok);return v.map(x=>x==null?null:b>a?(x-a)/(b-a)*100:100)};
+  const N={exp:nz('exp'),edu:nz('edu'),tech:nz('tech'),beh:nz('beh'),val:nz('offPc').map(x=>x==null?null:100-x)};
+  const wS=Object.values(HIRE.wt).reduce((a,b)=>a+(+b||0),0),tot=C.map((x,i)=>{let s=0,w=0;HIRE_W.forEach(([k])=>{if(N[k][i]!=null){s+=N[k][i]*(+HIRE.wt[k]||0);w+=(+HIRE.wt[k]||0)}});return w?s/w:null});
+  const rk=tot.map(v=>v==null?null:1+tot.filter(o=>o!=null&&o>v+1e-9).length),medal=r=>r===1?'🥇':r===2?'🥈':r===3?'🥉':'R'+r;
+  const ini=n=>{const w=String(n).trim().split(/\s+/);return (w[0]||'?').slice(0,2)};
+  const I=(i,f,ph,extra)=>`<input data-hc="${i}" data-hf="${f}" value="${esc(HIRE.cands[i][f]??'')}" placeholder="${ph||''}" ${extra||''} style="width:100%;padding:6px 8px;min-width:0">`;
+  const row=(t,fn2,tip)=>`<tr><th style="text-align:left;background:#fafbff;position:sticky;left:0;z-index:1;font-weight:600" ${tip?`title="${esc(tip)}"`:''}>${t}</th>${C.map(fn2).join('')}</tr>`;
+  const gh=(t,c)=>`<tr><th colspan="${C.length+1}" style="text-align:left;background:${c}18;color:${c};position:sticky;left:0">${t}</th></tr>`;
+  const badge=(t,k)=>`<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:${k==='ok'?'#dcfce7':k==='bad'?'#fee2e2':k==='warn'?'#fef3c7':'#e5e7eb'};color:${k==='ok'?'#166534':k==='bad'?'#991b1b':k==='warn'?'#92400e':'#475569'}">${t}</span>`;
+  const bandTxt=o=>o.off==null?'<span class="hint">ยังไม่ใส่เงินที่เสนอ</span>':mn==null?'-':o.off<mn?badge('ต่ำกว่า Min — ต้องปรับเป็น ≥ '+fn(mn),'bad'):(mx!=null&&o.off>mx)?badge('เกิน Max '+fn(o.off-mx),'warn'):badge('อยู่ในช่วง Band','ok');
+  const pcTxt=p=>p==null?'-':SH?`<b>P${Math.round(p)}</b> <span class="hint">${ceoPcLb(p)}</span>`:'•••';
+  /* กราฟช่วงเงินเดือน */
+  let chart='';if(SH&&mn!=null){const vals=[mn,mx,md,...sv,...C.flatMap(x=>[x.off,x.ask]).filter(v=>v!=null)].filter(v=>v!=null),lo=Math.min(...vals)*.96,hi=Math.max(...vals)*1.04,W=1000,H=150,L=20,R=20,x=v=>L+(v-lo)/(hi-lo)*(W-L-R);
+    let g=`<rect x="${x(mn)}" y="54" width="${Math.max(2,x(mx!=null?mx:mn)-x(mn))}" height="30" fill="#f6c02f" opacity=".85" rx="4"/>`;
+    if(md!=null)g+=`<line x1="${x(md)}" x2="${x(md)}" y1="48" y2="90" stroke="#92400e" stroke-width="2"/><text x="${x(md)}" y="44" font-size="11" text-anchor="middle" fill="#92400e">Mid ${fn(md)}</text>`;
+    g+=`<text x="${x(mn)}" y="102" font-size="11" text-anchor="middle" fill="#475569">Min ${fn(mn)}</text>`+(mx!=null?`<text x="${x(mx)}" y="102" font-size="11" text-anchor="middle" fill="#475569">Max ${fn(mx)}</text>`:'');
+    peers.forEach((p,i)=>{g+=`<circle cx="${x(p.s)}" cy="${69+((i%5)-2)*5}" r="3" fill="#64748b" opacity=".55"><title>พนักงานปัจจุบัน ${fn(p.s)}</title></circle>`});
+    C.forEach((o,i)=>{const col=avCol[i%8];if(o.ask!=null)g+=`<circle cx="${x(o.ask)}" cy="122" r="6" fill="#fff" stroke="${col}" stroke-width="2.5"><title>${esc(o.name)} ขอ ${fn(o.ask)}</title></circle>`;if(o.off!=null)g+=`<path d="M${x(o.off)} 112 l-7 -12 h14z" fill="${col}"><title>${esc(o.name)} เสนอ ${fn(o.off)}</title></path><text x="${x(o.off)}" y="136" font-size="11" font-weight="700" text-anchor="middle" fill="${col}">${esc(ini(o.name))}</text>`});
+    chart=`<div class="card"><b>ตำแหน่งเงินเดือนที่เสนอเทียบ Band และพนักงานเดิม (L${lv})</b><div class="hint" style="margin:4px 0">แท่งเหลือง = Min–Max ของ Band ${esc(HIRE.band)} · ขีดน้ำตาล = Mid · จุดเทา = พนักงานปัจจุบัน${HIRE.sameDept&&HIRE.dept?' ของ '+esc(HIRE.dept):' ทุกฝ่ายใน Level นี้'} · ▲ = เงินที่เสนอ · ○ = เงินที่ผู้สมัครขอ</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${g}</svg></div>`}
+  const mini=(l,v)=>`<div class="kpi" style="padding:10px 12px"><span>${l}</span><b style="font-size:18px">${fn(v)}</b></div>`;
+  el.innerHTML=ceoTabs()+`<div class="card"><h2 style="margin:0 0 4px">🧑‍💼 เทียบผู้สมัครใหม่ (จ้างพนักงานเข้าใหม่)</h2><div class="hint" style="margin-bottom:10px">ใส่ข้อมูลผู้สมัครแต่ละคน แล้วเทียบกับ <b>Band ของโครงสร้างเงินเดือน</b> และ <b>พนักงานปัจจุบันใน Level เดียวกัน</b> เพื่อดูว่าเงินที่เสนอเหมาะสมและเป็นธรรมกับคนเดิมหรือไม่ · ข้อมูลผู้สมัครเก็บเฉพาะในหน้าต่างเบราว์เซอร์นี้ (ปิดแท็บแล้วหาย) ไม่ถูกส่งขึ้นระบบ ใช้ปุ่มส่งออก Excel หากต้องการเก็บ</div>
+    <div class="row noprint" style="align-items:flex-end;flex-wrap:wrap;gap:10px"><div><label>ระดับตำแหน่งที่จะจ้าง</label><select id="hLv">${lvs.map(l=>`<option value="${l}" ${l===lv?'selected':''}>Level ${l}</option>`).join('')}</select></div>
+      <div style="flex:2"><label>ตำแหน่ง</label><select id="hPos">${posOpts.map(p=>`<option ${p===HIRE.pos?'selected':''}>${esc(p)}</option>`).join('')||'<option value="">—</option>'}</select></div>
+      <div><label>Band</label><select id="hBand">${bl.map(b=>`<option value="${esc(b.band)}" ${String(b.band)===HIRE.band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></div>
+      <div style="flex:2"><label>เทียบกับพนักงานเดิม</label><select id="hDept"><option value="">ทุกฝ่ายใน Level ${lv}</option>${depts.map(d=>`<option ${HIRE.sameDept&&HIRE.dept===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>
+      <div style="flex:0"><button class="btn" id="hEye">${SH?'🙈 ซ่อนเงินเดือน':'👁 แสดงเงินเดือน'}</button></div><div style="flex:0"><button class="btn pri" id="hAdd" ${HIRE.cands.length>=6?'disabled':''}>＋ ผู้สมัคร</button></div><div style="flex:0"><button class="btn" id="hX">⬇ ส่งออก Excel</button></div></div>
+    ${CEO_D.sOk?'':'<div class="hint" style="color:var(--warn);margin-top:8px">ยังไม่มีข้อมูลเงินเดือนในระบบ/ไม่มีสิทธิ์ดู — ส่วนเทียบกับ Band และพนักงานเดิมจะว่าง</div>'}
+    <div class="grid g4" style="margin-top:12px">${mini('Min',mn)}${mini('Mid',md)}${mini('Max',mx)}<div class="kpi" style="padding:10px 12px"><span>พนักงานเดิม (มีเงินเดือน)</span><b style="font-size:18px">${st.n} คน</b></div></div>
+    ${st.n?`<div class="hint" style="margin-top:8px">เงินเดือนพนักงานเดิม: ต่ำสุด ${fn(st.min)} · P25 ${fn(st.q1)} · มัธยฐาน ${fn(st.med)} · เฉลี่ย ${fn(st.avg)} · P75 ${fn(st.q3)} · สูงสุด ${fn(st.max)}</div>`:''}</div>
+  ${chart}
+  <div class="card noprint"><b>⚖ น้ำหนักคะแนนเปรียบเทียบผู้สมัคร (รวม 100%)</b><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;align-items:flex-end">${HIRE_W.map(([k,t,d])=>`<div style="min-width:150px"><label style="font-size:12px" title="${esc(d)}">${t}</label><div style="display:flex;align-items:center;gap:4px"><input type="number" min="0" max="100" data-hw="${k}" value="${HIRE.wt[k]}" style="width:70px;padding:5px 6px"> <b>%</b></div></div>`).join('')}<div><label style="font-size:12px">รวม</label><div><b style="font-size:18px;color:${wS===100?'#1a9f6e':'#dc2626'}">${wS}%</b></div></div></div><div class="hint" style="margin-top:6px">คะแนนแต่ละด้านปรับเป็นสเกล 0–100 ระหว่างผู้สมัครที่ใส่มา แล้วถ่วงน้ำหนัก (ช่องที่ไม่ได้กรอกจะไม่นำมาคิด)</div></div>
+  <div class="card"><div class="scroll"><table style="table-layout:fixed;width:${200+C.length*230}px;border-collapse:separate;border-spacing:0;font-size:13px"><colgroup><col style="width:200px">${C.map(()=>'<col style="width:230px">').join('')}</colgroup><thead><tr><th style="background:#fff"></th>${C.map((o,i)=>`<th style="text-align:center;vertical-align:top;background:#fff;border-bottom:3px solid ${avCol[i%8]};position:relative">${C.length>1?`<span data-hrm="${i}" title="เอาผู้สมัครคนนี้ออก" class="cmpX noprint" style="position:absolute;top:4px;right:6px;cursor:pointer;color:#94a3b8;font-size:16px">✕</span>`:''}<div style="width:46px;height:46px;border-radius:50%;background:${avCol[i%8]};color:#fff;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;margin:6px auto">${esc(ini(o.name))}</div>${I(i,'name','ชื่อผู้สมัคร')}</th>`).join('')}</tr></thead><tbody>
+    ${gh('👤 ข้อมูลผู้สมัคร','#6366f1')}
+    ${row('ประสบการณ์ที่เกี่ยวข้อง (ปี)',o=>`<td>${I(o.i,'exp','เช่น 5','type="number" step="0.5" min="0"')}</td>`,'ปีที่ทำงานตรงสายงานตำแหน่งนี้')}
+    ${row('วุฒิการศึกษาสูงสุด',o=>`<td><select data-hc="${o.i}" data-hf="edu" style="width:100%">${HIRE_EDU.map(([v,t])=>`<option value="${v}" ${String(o.c.edu??'')===v?'selected':''}>${t}</option>`).join('')}</select></td>`)}
+    ${gh('🎤 ผลสัมภาษณ์ (1–5)','#0ea5e9')}
+    ${row('ความสามารถเชิงเทคนิค',o=>`<td>${I(o.i,'tech','1–5','type="number" step="0.5" min="1" max="5"')}</td>`)}
+    ${row('พฤติกรรม/ความเหมาะสม',o=>`<td>${I(o.i,'beh','1–5','type="number" step="0.5" min="1" max="5"')}</td>`)}
+    ${gh('💰 เงินเดือน (บาท/เดือน)','#f59e0b')}
+    ${row('เงินเดือนปัจจุบัน/ล่าสุดของผู้สมัคร',o=>`<td>${I(o.i,'cur','','type="number" min="0" step="100"')}</td>`)}
+    ${row('เงินเดือนที่ผู้สมัครขอ',o=>`<td>${I(o.i,'ask','','type="number" min="0" step="100"')}</td>`)}
+    ${row('<b>เงินเดือนที่จะเสนอ</b>',o=>`<td>${I(o.i,'offer','','type="number" min="0" step="100"')}${o.inc!=null?`<div class="hint">${o.inc>=0?'+':''}${o.inc.toFixed(1)}% จากเงินเดือนเดิมของผู้สมัคร</div>`:''}</td>`)}
+    ${gh('📐 เทียบกับ Band ของโครงสร้าง (Level '+lv+' · Band '+esc(HIRE.band)+')','#d97706')}
+    ${row('สถานะเทียบ Band',o=>`<td>${bandTxt(o)}</td>`)}
+    ${row('ตำแหน่งใน Band (Percentile)',o=>`<td>${pcTxt(o.offPc)}${o.askPc!=null?`<div class="hint">ที่ขอ: ${SH?'P'+Math.round(o.askPc):'•••'}</div>`:''}</td>`,'(เงินที่เสนอ − Min) ÷ (Max − Min) × 100')}
+    ${row('Compa-ratio (เทียบ Mid)',o=>`<td>${o.compa==null?'-':SH?o.compa.toFixed(0)+'%':'•••'}</td>`,'เงินที่เสนอ ÷ Mid × 100')}
+    ${gh('⚖ เทียบกับพนักงานเดิมใน Level นี้ (Internal equity)','#10b981')}
+    ${row('สูงกว่าพนักงานเดิมกี่คน',o=>`<td>${o.below==null?'-':SH?`<b>${o.below}</b> / ${st.n} คน`:'•••'}</td>`)}
+    ${row('สูงกว่าคนที่อายุงานมากกว่าผู้สมัคร',o=>`<td>${o.older==null?'-':!SH?'•••':o.older===0?badge('ไม่มี','ok'):badge(o.older+' คน — เสี่ยงเงินเดือนซ้อนทับ (compression)','warn')}</td>`,'พนักงานเดิมที่อายุงานในบริษัท > ประสบการณ์ของผู้สมัคร แต่เงินเดือนต่ำกว่าที่เสนอ')}
+    ${row('ช่วงเงินเดือนแนะนำ',o=>`<td>${o.rec&&SH?`<b>${fn(o.rec[0])} – ${fn(o.rec[1])}</b><div class="hint">P25–P75 ของพนักงานเดิม${o.nearUsed?' ที่อายุงานใกล้เคียง (±2 ปี)':' ทั้งหมดใน Level'} · ${o.refN} คน · ไม่ต่ำกว่า Min</div>`:'<span class="hint">-</span>'}</td>`)}
+    ${gh('🏅 สรุป','#7a4fd6')}
+    ${row('<b>คะแนนถ่วงน้ำหนัก (0–100)</b>',(o,i)=>`<td style="text-align:center;background:${rk[i]===1?'#fff8e1':'#fff'}">${tot[i]==null?'-':`<div style="font-size:22px;font-weight:800">${tot[i].toFixed(0)}</div><div style="font-size:18px">${medal(rk[i])}</div>`}</td>`)}
+    </tbody></table></div></div>`;
+  ceoTabBind();
+  $('#hLv').onchange=e=>{HIRE.lv=e.target.value;HIRE.pos='';HIRE.band='';hireSave();rCeoHire()};$('#hPos').onchange=e=>{HIRE.pos=e.target.value;HIRE.band=ceoFc({n:{toLevel:+HIRE.lv,toPos:HIRE.pos},cur:null}).fb||HIRE.band;hireSave();rCeoHire()};$('#hBand').onchange=e=>{HIRE.band=e.target.value;hireSave();rCeoHire()};
+  $('#hDept').onchange=e=>{HIRE.dept=e.target.value;HIRE.sameDept=!!e.target.value;hireSave();rCeoHire()};$('#hEye').onclick=()=>{CEO_SHOW=!CEO_SHOW;rCeoHire()};
+  $('#hAdd').onclick=()=>{if(HIRE.cands.length<6){HIRE.cands.push({});hireSave();rCeoHire()}};$$('#v-ceo [data-hrm]').forEach(x=>x.onclick=()=>{HIRE.cands.splice(+x.dataset.hrm,1);hireSave();rCeoHire()});
+  $$('#v-ceo [data-hc]').forEach(x=>x.onchange=()=>{HIRE.cands[+x.dataset.hc][x.dataset.hf]=x.value;hireSave();rCeoHire()});
+  $$('#v-ceo [data-hw]').forEach(x=>x.onchange=()=>{HIRE.wt[x.dataset.hw]=Math.max(0,Math.min(100,Math.round(+x.value||0)));hireSave();rCeoHire()});
+  $('#hX').onclick=()=>{if(!window.XLSX)return alert('โหลดไลบรารี Excel ไม่สำเร็จ');const rows=[['หัวข้อ',...C.map(o=>o.name)],['ประสบการณ์ที่เกี่ยวข้อง (ปี)',...C.map(o=>o.exp??'')],['วุฒิ',...C.map(o=>(HIRE_EDU.find(e=>e[0]===String(o.edu??''))||[])[1]||'')],['สัมภาษณ์: เทคนิค',...C.map(o=>o.tech??'')],['สัมภาษณ์: พฤติกรรม',...C.map(o=>o.beh??'')],['เงินเดือนปัจจุบันของผู้สมัคร',...C.map(o=>o.cur??'')],['เงินเดือนที่ขอ',...C.map(o=>o.ask??'')],['เงินเดือนที่เสนอ',...C.map(o=>o.off??'')],['Percentile ใน Band',...C.map(o=>o.offPc==null?'':Math.round(o.offPc))],['Compa-ratio %',...C.map(o=>o.compa==null?'':Math.round(o.compa))],['สูงกว่าพนักงานเดิม (คน)',...C.map(o=>o.below??'')],['สูงกว่าคนที่อายุงานมากกว่า (คน)',...C.map(o=>o.older??'')],['คะแนนถ่วงน้ำหนัก',...tot.map(v=>v==null?'':Math.round(v))],['อันดับ',...rk.map(v=>v??'')]];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['เทียบผู้สมัครใหม่ Level '+lv+' · '+HIRE.pos+' · Band '+HIRE.band],[],...rows]),'เทียบผู้สมัคร');XLSX.writeFile(wb,'เทียบผู้สมัคร_L'+lv+'.xlsx')};
+}
 function rCeoChart(){
   const el=$('#v-ceo'),SH=CEO_SHOW,fmtK=v=>SH?(v>=1000?(v/1000).toFixed(1)+'k':String(Math.round(v))):'',fn=v=>v==null?'-':SH?Number(v).toLocaleString('th-TH',{maximumFractionDigits:0}):'••••';
   const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>String(x).localeCompare(String(y),'th'));
@@ -1238,6 +1319,7 @@ function rCeo(){
   if(CEO_TAB==='all')return rCeoAll();
   if(CEO_TAB==='chart')return rCeoChart();
   if(CEO_TAB==='cmp')return rCeoCmp();
+  if(CEO_TAB==='hire')return rCeoHire();
   const R=ceoSort(ceoFilt(ceoRows())),M=v=>v==null?'-':CEO_SHOW?Number(v).toLocaleString('th-TH',{maximumFractionDigits:0}):'••••',sg=v=>v==null?'-':CEO_SHOW?(v>0?'+':'')+Number(v).toLocaleString('th-TH',{maximumFractionDigits:0}):'••••';
   const cnt=f=>db.noms.filter(n=>!db.archived.has(n.id)&&f(n)).length;
   /* แถวรวมยอด: รวมเฉพาะรายการที่แสดงอยู่ตามตัวกรอง/ค้นหาปัจจุบัน */
