@@ -505,6 +505,7 @@ async function loadAll(){
   const [E,R,N,C]=await Promise.all([all('promo_employees'),all('promo_reqs'),all('promo_nominations'),all('promo_config')]);
   db.emps=orgCanonNames(orgNormAll(E.map(r=>r.data)));db.reqs=R.map(r=>r.data);db.noms=N.map(r=>({...r.data,id:r.id,empId:r.emp_id,status:r.status,step:r.step||0}));try{await ouLoad();orgSync()}catch(_){db.orgUnits=null}await Promise.all([loadFlow(),loadLogs(),loadComp(),loadTrain(),loadJd(),loadIdp(),loadPf()]);   /* โหลดขนานกัน (เดิมรอทีละตาราง) */
   try{const go=(C.find(x=>x.k==='grade_override')||{}).data;gradeOverrideApply(go)}catch(_){}
+  try{REQ_OV=(C.find(x=>x.k==='reqs_rev1')||{}).data||null;reqApply()}catch(_){}
   {const od=await sb.rpc('promo_orders_for_me');db.orders=od.error?C.filter(x=>/^order:/.test(x.k)).map(x=>x.data):(od.data||[]);db.orders.forEach(applyOrder)}const cf=C.find(x=>x.k==='cfg'),im=C.find(x=>x.k==='imported');db.cfg={...DEF,...(cf?cf.data:{})};db.imported=im?im.data:null;{const rt=C.find(x=>x.k==='retention');db.retention=rt?rt.data:null}{const ps=C.find(x=>x.k==='pf_steps');db.pfsteps=ps?ps.data:null}{const ar=C.find(x=>x.k==='nom_archive');db.archived=new Set((ar&&ar.data&&ar.data.ids)||[])}
 }
 /* ===== ธรรมาภิบาลข้อมูล: Audit log · จำกัดการส่งออก · ประกาศความเป็นส่วนตัว/ความยินยอม · ระยะเวลาเก็บข้อมูล (v373) ===== */
@@ -764,7 +765,7 @@ async function pushImport(r,name){
   const {error}=await sb.rpc('promo_import',{p_emps:r.emps,p_reqs:r.reqs});if(error)throw error;
   const imp={at:new Date().toISOString(),file:name,n:r.emps.length};
   const c=await sb.from('promo_config').upsert({k:'imported',data:imp,updated_at:imp.at});if(c.error)throw c.error;
-  const old=new Set(db.emps.map(e=>e.id));db.emps=r.emps;if(r.reqs.length)db.reqs=r.reqs;db.imported=imp;db.orders.forEach(applyOrder);
+  const old=new Set(db.emps.map(e=>e.id));db.emps=r.emps;if(r.reqs.length){db.reqs=r.reqs;reqApply()}db.imported=imp;db.orders.forEach(applyOrder);
   return{emps:r.emps.length,reqs:r.reqs.length,added:r.emps.filter(e=>!old.has(e.id)).length};
 }
 const doImport=(buf,name)=>pushImport(parseWorkbook(buf),name);
@@ -3075,10 +3076,31 @@ function exportNoms(){
   const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'เสนอชื่อ');XLSX.writeFile(wb,'Promotion_Nominations_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
+/* ข้อกำหนดตำแหน่ง: นำเข้าไฟล์ "คุณสมบัติประจำ Level" (ชีต Level - Qualification ใหม่: B=Level · C=Sub · D/E=ตำแหน่ง EN/TH · F=Qualification เดิม · G=เสนอใหม่ · H=Mission · I=ผู้อนุมัติแต่งตั้ง) เก็บใน promo_config k='reqs_rev1' ทับข้อกำหนดของ Level ที่อยู่ในไฟล์ */
+let REQ_OV=null;
+function reqApply(){if(!REQ_OV||!Array.isArray(REQ_OV.reqs)||!REQ_OV.reqs.length)return;const lv=new Set(REQ_OV.reqs.map(r=>r.level));db.reqs=[...(db.reqs||[]).filter(r=>!lv.has(r.level)),...REQ_OV.reqs]}
+function reqsRev1Parse(buf){
+  if(!window.XLSX)throw new Error('โหลดไลบรารี Excel ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)');
+  const wb=XLSX.read(buf,{type:'array'}),nm=wb.SheetNames.find(n=>/qualification|level/i.test(n))||wb.SheetNames[0],rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:'A',defval:'',raw:true,blankrows:false});
+  const L=v=>String(v??'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x!=='-'),T=v=>String(v??'').replace(/\r/g,'').trim(),by={};let cur=null;
+  rows.forEach(r=>{const m=String(r.B||'').match(/Level\s*(\d+)/i);if(m)cur=+m[1];if(cur==null||!(L(r.D).length||L(r.E).length)||/^Position/i.test(String(r.D||'')))return;
+    (by[cur]=by[cur]||[]).push({sub:T(r.C)==='-'?'':T(r.C),posEn:L(r.D),posTh:L(r.E),qualOld:T(r.F),qual:T(r.G),mission:T(r.H),auth:T(r.I)})});
+  const j=(subs,k)=>{const v=subs.map(x=>x[k]).filter(Boolean),u=[...new Set(v)];return u.length<=1?(u[0]||''):subs.filter(x=>x[k]).map(x=>`[${x.sub||'-'}] ${x[k]}`).join('\n\n')};
+  const reqs=Object.keys(by).map(Number).sort((a,b)=>a-b).map(l=>{const sb_=by[l];return{level:l,posEn:[...new Set(sb_.flatMap(x=>x.posEn))],posTh:[...new Set(sb_.flatMap(x=>x.posTh))],qual:j(sb_,'qual'),qualOld:j(sb_,'qualOld'),mission:j(sb_,'mission'),auth:j(sb_,'auth'),subs:sb_}});
+  if(!reqs.length)throw new Error('ไม่พบข้อมูล Level ในไฟล์ (ต้องมีชีตที่คอลัมน์ B เป็น "Level N")');return reqs
+}
 function rReqs(){
-  const el=$('#v-reqs');if(!db.reqs.length){el.innerHTML=needData()||'<div class="card hint">ไม่มีข้อกำหนด</div>';return}
-  el.innerHTML=db.reqs.slice().sort((a,b)=>b.level-a.level).map(r=>`<div class="card"><h2>Level ${r.level} — ${esc(r.posTh.join(' / '))}</h2><div class="hint">${esc(r.posEn.join(' / '))}</div>
-    <div class="grid g2" style="margin-top:10px"><div><b>คุณสมบัติ</b><div class="pre">${esc(r.qual)}</div></div><div><b>ภารกิจ</b><div class="pre">${esc(r.mission)}</div></div></div>${r.auth?`<div class="hint pre" style="margin-top:8px">อำนาจอนุมัติ: ${esc(r.auth)}</div>`:''}</div>`).join('');
+  const el=$('#v-reqs'),can=CAN.manage&&CAN.all;
+  const head=`<div class="card noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📘 ข้อกำหนดตำแหน่งตาม Level</b>${REQ_OV?`<span class="hint">ไฟล์ล่าสุด: ${esc(REQ_OV.file||'')} · นำเข้า ${REQ_OV.at?new Date(REQ_OV.at).toLocaleString('th-TH'):''} · ${REQ_OV.reqs.length} Level</span>`:'<span class="hint">ยังไม่ได้นำเข้าไฟล์ข้อกำหนด (Rev.1)</span>'}${can?'<button class="btn pri sm" id="rqImp">⬆ นำเข้าไฟล์ คุณสมบัติประจำ Level</button><input type="file" id="rqFile" accept=".xlsx,.xls" class="hide"><span id="rqMsg" class="hint"></span>':''}</div>`;
+  const body=!db.reqs.length?'<div class="card hint">ไม่มีข้อกำหนด — นำเข้าไฟล์ "คุณสมบัติประจำ Level" ด้วยปุ่มด้านบน</div>':db.reqs.slice().sort((a,b)=>b.level-a.level).map(r=>`<div class="card"><h2>Level ${r.level} — ${esc((r.posTh||[]).join(' / '))}</h2><div class="hint">${esc((r.posEn||[]).join(' / '))}</div>
+    <div class="grid g2" style="margin-top:10px"><div><b>คุณสมบัติ${r.qualOld?' (เสนอใหม่)':''}</b><div class="pre">${esc(r.qual)}</div></div><div><b>ภารกิจ</b><div class="pre">${esc(r.mission)}</div></div></div>${r.qualOld?`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--pri)">ดู Qualification เดิม</summary><div class="pre" style="margin-top:6px">${esc(r.qualOld)}</div></details>`:''}${r.auth?`<div class="hint pre" style="margin-top:8px">อำนาจอนุมัติ: ${esc(r.auth)}</div>`:''}</div>`).join('');
+  el.innerHTML=head+body;
+  const b=$('#rqImp'),f=$('#rqFile');if(b)b.onclick=()=>f.click();
+  if(f)f.onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const m=$('#rqMsg');m.textContent='กำลังอ่านไฟล์…';
+    try{const reqs=reqsRev1Parse(await fl.arrayBuffer()),now=new Date().toISOString(),data={file:fl.name,at:now,reqs};
+      const u=await sb.from('promo_config').upsert({k:'reqs_rev1',data,updated_at:now});if(u.error)throw u.error;
+      REQ_OV=data;reqApply();rReqs()}
+    catch(er){m.innerHTML=`<span style="color:var(--bad)">นำเข้าไม่สำเร็จ: ${esc(errTxt(er))}</span>`}}
 }
 
 /* ===== ฐานข้อมูลโครงสร้างองค์กร (กลุ่ม › สายงาน › ฝ่าย › แผนก) + สังกัดพนักงาน — แก้ไขได้เฉพาะ Super Admin ===== */
