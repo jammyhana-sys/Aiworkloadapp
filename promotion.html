@@ -20,7 +20,8 @@ nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 nav button{background:transparent;border:0;color:#ffffffcc;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;border-radius:12px 12px 0 0;white-space:nowrap}
 nav button.on{background:var(--bg);color:var(--ink)}
 main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
-main:has(#v-ceo:not(.hide)){max-width:none;padding-left:24px;padding-right:24px}
+main:has(#v-ceo:not(.hide)),main:has(#v-noms:not(.hide)),main:has(#v-reqs:not(.hide)),main:has(#v-emps:not(.hide)){max-width:none;padding-left:24px;padding-right:24px}
+#v-noms .scroll>table,#v-reqs .scroll>table,#v-emps .scroll>table{width:100%}
 .card{background:var(--card);border-radius:var(--r);padding:18px;box-shadow:0 1px 3px #1f23400d;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:16px;display:flex;gap:8px;align-items:center}
 .card h2:before{content:"";width:4px;height:16px;border-radius:2px;background:linear-gradient(var(--pri),var(--pri2))}
