@@ -2309,7 +2309,7 @@ async function flowDeleteRow(x,reload){
 function doLogout(){try{localStorage.removeItem('promo_last_active')}catch(_){}Promise.resolve(sb.auth.signOut()).catch(()=>{}).finally(()=>location.replace('promotion-login.html'))}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#lgOut');if(a){e.preventDefault();doLogout()}});
 /* ============ สมาชิก & สิทธิ์ (Super Admin) ============ */
-const MEM={q:'',acc:'',perm:'',rows:null,access:new Map(),busy:false};
+const MEM={q:'',acc:'',perm:'',dept:'',scp:'',all:false,rows:null,access:new Map(),busy:false};
 /* อีเมลชั่วคราวของสมาชิกที่ซิงก์เข้ามา (ตาราง employees บังคับให้มีอีเมล) — ถือว่า "ยังไม่มีอีเมล" จนกว่าจะแก้ด้วย ✎ */
 const mailOk=r=>!!(r&&r.email&&!/@pending\.invalid$/i.test(r.email));
 async function loadMem(){
@@ -2318,12 +2318,13 @@ async function loadMem(){
 }
 const flowAp=id=>(db.approvers||[]).filter(a=>a.emp_id===id&&((db.steps||[]).find(s=>s.step_no===a.step_no)||{}).active);
 const accOf=r=>r.promo_suspended?['ระงับ','bad']:!r.user_id?['ยังไม่ได้ตั้งรหัสผ่าน','warn']:(r.approved||r.promo_verified)?['ใช้งานได้','ok']:['รอยืนยัน','pri'];
+const memScp=r=>{const ac=MEM.access.get(r.id);return !ac?'none':(ac.scope&&ac.scope.type&&ac.scope.type!=='all')?'custom':'all'};
 const PERM_TH={none:'ไม่มีสิทธิ์',view:'ดูอย่างเดียว',manage:'จัดการ'};
 async function rMem(){
   const el=$('#v-mem');if(!FLOW.sup){el.innerHTML='<div class="card"><div class="hint">เฉพาะ Super Admin</div></div>';return}
   if(!MEM.rows){el.innerHTML='<div class="card"><div class="hint">กำลังโหลดสมาชิก…</div></div>';try{await loadMem()}catch(er){el.innerHTML=`<div class="card"><div class="hint" style="color:var(--bad)">โหลดสมาชิกไม่สำเร็จ: ${esc(errTxt(er))}</div></div>`;return}}
   const q=MEM.q.toLowerCase();
-  const list=MEM.rows.filter(r=>(!q||(r.id+' '+r.name+' '+(r.email||'')+' '+(r.dept||'')).toLowerCase().includes(q))&&(!MEM.acc||accOf(r)[0]===MEM.acc)&&(!MEM.perm||((MEM.access.get(r.id)||{}).perm||'none')===MEM.perm));
+  const list=MEM.rows.filter(r=>(!q||(r.id+' '+r.name+' '+(r.email||'')+' '+(r.dept||'')).toLowerCase().includes(q))&&(!MEM.acc||accOf(r)[0]===MEM.acc)&&(!MEM.perm||((MEM.access.get(r.id)||{}).perm||'none')===MEM.perm)&&(!MEM.dept||(r.dept||'(ไม่ระบุ)')===MEM.dept)&&(!MEM.scp||memScp(r)===MEM.scp||(MEM.scp==='flow'&&flowAp(r.id).length>0)||(MEM.scp==='nomail'&&!mailOk(r))||(MEM.scp==='admin'&&r.role==='super_admin')));
   const cnt=(k)=>MEM.rows.filter(r=>accOf(r)[0]===k).length,withPerm=[...MEM.access.keys()].length;
   el.innerHTML=`<div class="card"><h2>สมาชิก & สิทธิ์การใช้งาน Promotion</h2>
     <div class="hint" style="margin-bottom:12px">สมาชิกเข้าสู่ระบบที่หน้า <b>promotion-login.html</b> ด้วยอีเมลบริษัท — เข้าครั้งแรกกำหนดรหัสผ่านเอง (อีเมล + รหัสพนักงาน) แล้วรอ Super Admin กด <b>✓ ยืนยัน</b> ที่นี่ จากนั้นเข้าใช้งานได้ · <b>ผู้อนุมัติใน Flow เห็นข้อมูลตามขอบเขตของตนอัตโนมัติ</b> ส่วนสิทธิ์ "ดูอย่างเดียว/จัดการ" ในตารางนี้ใช้กับคนที่ไม่ได้เป็นผู้อนุมัติ หรือต้องการสิทธิ์เสนอชื่อ/นำเข้า · ขอบเขตข้อมูลจำกัดได้ตามโครงสร้างองค์กร</div>
@@ -2331,10 +2332,13 @@ async function rMem(){
     <div class="row noprint"><div style="flex:2"><label>ค้นหา (รหัส / ชื่อ / อีเมล / ฝ่าย)</label><input id="mq" type="search" value="${esc(MEM.q)}"></div>
       <div><label>บัญชี</label><select id="macc"><option value="">ทั้งหมด</option>${['ใช้งานได้','รอยืนยัน','ยังไม่ได้ตั้งรหัสผ่าน','ระงับ'].map(s=>`<option ${MEM.acc===s?'selected':''}>${s}</option>`).join('')}</select></div>
       <div><label>สิทธิ์ Promotion</label><select id="mperm"><option value="">ทั้งหมด</option>${Object.entries(PERM_TH).map(([k,v])=>`<option value="${k}" ${MEM.perm===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      <div><label>ฝ่าย</label><select id="mdept"><option value="">ทั้งหมด</option>${Array.from(new Set(MEM.rows.map(r=>r.dept||'(ไม่ระบุ)'))).sort((a,b)=>a.localeCompare(b,'th')).map(d=>`<option ${MEM.dept===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>
+      <div><label>ขอบเขต / ประเภท</label><select id="mscp"><option value="">ทั้งหมด</option>${[['none','ไม่กำหนดขอบเขต (ไม่มีสิทธิ์)'],['all','สิทธิ์ทั้งบริษัท'],['custom','ตั้งขอบเขตเอง'],['flow','เป็นผู้อนุมัติใน Flow'],['admin','Super Admin'],['nomail','ยังไม่มีอีเมล']].map(([k,v])=>`<option value="${k}" ${MEM.scp===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      ${MEM.q||MEM.acc||MEM.perm||MEM.dept||MEM.scp?'<div style="flex:0"><button class="btn" id="mClr">✕ ล้างตัวกรอง</button></div>':''}
       <div style="flex:0"><button class="btn pri" id="mAdd">＋ เพิ่มสมาชิก</button></div><div style="flex:0"><button class="btn" id="mAudit">📜 Audit log</button></div>${FLOW.sup?'<div style="flex:0"><button class="btn" id="mPfs" title="เปิด/ปิดขั้นตอนที่ 1–4 ของแฟ้ม Portfolio">⚙ ขั้นตอนแฟ้ม</button></div>':''}${(()=>{const n=MEM.rows.filter(x=>!mailOk(x)).length;return n?`<div style="flex:0"><button class="btn" id="mNoMail" title="คัดลอกรหัสและชื่อของสมาชิกที่ยังไม่มีอีเมล">📋 คัดลอกรหัสที่ยังไม่มีอีเมล (${n})</button></div>`:''})()}${(()=>{const have=new Set(MEM.rows.map(x=>x.id)),n=(db.emps||[]).filter(e=>e.id&&!have.has(e.id)).length;return n?`<div style="flex:0"><button class="btn pri" id="mSync" title="เพิ่มพนักงานที่นำเข้าแล้วแต่ยังไม่อยู่ในรายชื่อสมาชิก">⇄ ซิงก์ให้ครบ (+${n})</button></div>`:''})()}</div>
-    <div class="hint" style="margin:10px 0">แสดง ${Math.min(list.length,150)} จาก ${list.length} คน${list.length>150?' (พิมพ์ค้นหาเพื่อกรอง)':''}</div>
+    <div class="hint" style="margin:10px 0">แสดง ${MEM.all?list.length:Math.min(list.length,150)} จาก ${list.length} คน${list.length>150?` <a href="#" id="mAll" style="color:var(--pri)">${MEM.all?'แสดงแค่ 150 รายการแรก':'แสดงทั้งหมด'}</a>`:''}</div>
     <div class="scroll"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>อีเมล</th><th>ฝ่าย</th><th>บัญชี</th><th>สิทธิ์ Promotion</th><th>ขอบเขตข้อมูล</th><th></th></tr></thead><tbody>
-    ${list.slice(0,150).map(r=>{const a=accOf(r),ac=MEM.access.get(r.id),pm=ac?ac.perm:'none';
+    ${list.slice(0,MEM.all?list.length:150).map(r=>{const a=accOf(r),ac=MEM.access.get(r.id),pm=ac?ac.perm:'none';
       return `<tr><td>${esc(r.id)}</td><td>${esc(r.name)}${r.role==='super_admin'?' <span class="tag pri">Super Admin</span>':''}${r.active===false?' <span class="tag bad">ปิดใช้งาน</span>':''}</td>
       <td style="font-size:13px">${esc(mailOk(r)?r.email:'')} <a href="#" data-me="${esc(r.id)}" title="แก้ไขอีเมล" style="text-decoration:none">✎</a></td><td class="hint">${esc(r.dept||'')}</td>
       <td><span class="tag ${a[1]}">${a[0]}</span></td>
@@ -2342,7 +2346,7 @@ async function rMem(){
       <td style="font-size:12.5px">${ac?`${esc(scopeTxt(ac.scope))} <a href="#" data-ms="${esc(r.id)}" style="color:var(--pri);text-decoration:none">กำหนด</a>${ac.scope&&ac.scope.type&&ac.scope.type!=='all'?` · <a href="#" data-mr="${esc(r.id)}" style="color:var(--bad,#d33);text-decoration:none" title="ล้างขอบเขตที่ตั้งเอง กลับเป็นทั้งบริษัท">รีเซ็ต</a>`:''}`:`<span class="hint">—</span> <a href="#" data-ms="${esc(r.id)}" style="color:var(--pri);text-decoration:none" title="กำหนดขอบเขต/สิทธิ์ Promotion ให้คนนี้">กำหนด</a>`}${flowAp(r.id).map(a=>`<div class="hint" style="font-size:12px">ผู้อนุมัติ ${esc(((db.steps||[]).find(s=>s.step_no===a.step_no)||{}).name||'ขั้น '+a.step_no)}: ${esc(scopeTxt(a.scope))}</div>`).join('')}</td>
       <td style="white-space:nowrap">${memBtns(r,a[0])}</td></tr>`}).join('')||'<tr><td colspan="8" class="hint">ไม่พบสมาชิก</td></tr>'}</tbody></table></div></div>`;
   const rerender=()=>rMem();
-  $('#mq').oninput=e=>{MEM.q=e.target.value;rerender();const i=$('#mq');i.focus();i.setSelectionRange(MEM.q.length,MEM.q.length)};$('#macc').onchange=e=>{MEM.acc=e.target.value;rerender()};$('#mperm').onchange=e=>{MEM.perm=e.target.value;rerender()};
+  $('#mq').oninput=e=>{MEM.q=e.target.value;rerender();const i=$('#mq');i.focus();i.setSelectionRange(MEM.q.length,MEM.q.length)};$('#macc').onchange=e=>{MEM.acc=e.target.value;rerender()};$('#mperm').onchange=e=>{MEM.perm=e.target.value;rerender()};$('#mdept').onchange=e=>{MEM.dept=e.target.value;rerender()};$('#mscp').onchange=e=>{MEM.scp=e.target.value;rerender()};{const c=$('#mClr');if(c)c.onclick=()=>{MEM.q='';MEM.acc='';MEM.perm='';MEM.dept='';MEM.scp='';rerender()}}{const c=$('#mAll');if(c)c.onclick=e=>{e.preventDefault();MEM.all=!MEM.all;rerender()}};
   $$('#v-mem [data-mp]').forEach(s=>s.onchange=async()=>{const id=s.dataset.mp,v=s.value,r=MEM.rows.find(x=>x.id===id);
     try{if(v==='none'){const d=await sb.from('module_access').delete().eq('module','promo').eq('emp_id',id);if(d.error)throw d.error;MEM.access.delete(id)}
       else{const cur=MEM.access.get(id),row={module:'promo',emp_id:id,perm:v,scope:cur?cur.scope:{type:'all'},granted_by:'Super Admin',granted_at:new Date().toISOString()};const u=await sb.from('module_access').upsert(row);if(u.error)throw u.error;MEM.access.set(id,row)}
